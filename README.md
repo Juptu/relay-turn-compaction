@@ -1,6 +1,9 @@
 # 喜鹊星驰长任务压缩 · 双宿主公开实验版
 
-**v0.1.3 · MIT · Juptu · 未发布到 npm。** 仓库：[Juptu/xingchi-turn-compaction](https://github.com/Juptu/xingchi-turn-compaction)。这是社区实验项目，不是 xingchi·API站、DSH 或 Magpie 的官方插件、官方推荐或配额扩容工具。
+**v0.2.0 · MIT · Juptu · npm 与 Magpie 社区插件目录发布准备中。** 仓库：[Juptu/xingchi-turn-compaction](https://github.com/Juptu/xingchi-turn-compaction)。这是社区实验项目，不是 xingchi·API站、DSH 或 Magpie 的官方插件、官方推荐或配额扩容工具。
+发布到 npm 后，可使用 `magpie plugin add npm:magpie-turn-compaction` 安装；发布完成前请继续使用 GitHub 或本地路径安装。
+
+GitHub 仓库的 `magpie-plugin` topic 只是**非官方 GitHub 插件发现**方式，不代表已进入 Magpie 官方推荐列表。npm 发布也不自动代表官方市场收录。
 
 **针对 xingchi·API站的长任务场景**：为其 `session_turn_limit_exceeded` 会话轮数上限错误设计，通过模型摘要缩短发送给上游的历史。启用后的默认策略为 **95 次 assistant 回复触发、保留最近 12 次回复**；喜鹊入口默认关闭，须先完成显式配置。**不修改 API 站账号配额，不保证解除服务端轮数限制，也未验证真实星驰超过 100 轮。** 其他服务商的兼容性不作承诺。
 
@@ -52,7 +55,7 @@ magpie plugin add ./xingchi-turn-compaction
 
 Windows 请使用对应的实际本地路径。安装后按你的 Magpie 版本在插件配置中编辑 options。安装语法与最低宿主要求应以所用版本的 `magpie plugin add --help` 为准。
 
-GitHub 仓库的 `magpie-plugin` topic 只是**非官方 GitHub 插件发现**方式，不代表已进入官方推荐列表。当前没有 npm 发布，不提供 npm 注册表安装命令或 npm 形式的插件安装深链接。
+GitHub 仓库的 `magpie-plugin` topic 只是**非官方 GitHub 插件发现**方式，不代表已进入 Magpie 官方推荐列表。npm 发布也不自动代表官方市场收录。npm 发布后可使用 `magpie plugin add npm:magpie-turn-compaction` 安装。
 
 ### 默认关闭；启用须显式确认外发
 

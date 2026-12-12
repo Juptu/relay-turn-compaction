@@ -13,6 +13,6 @@
     "summary": { "en": "Magpie hook for Xingchi long tasks: opt-in plain-text history summaries; no guarantee of bypassing server-side turn limits.", "zh": "喜鹊星驰长任务/百轮历史压缩实验插件：针对星驰中转站压缩纯文本历史；默认关闭，不保证解除服务端限制。" },
     "icon": "https://raw.githubusercontent.com/Juptu/xingchi-turn-compaction/main/icon.svg",
     "hooks": "./hooks.mjs",
-    "options": { "enabled": false, "models": [], "summaryBaseUrl": "", "summaryModel": "", "apiKeyEnv": "", "directSummaryEndpoint": false, "gatewayTimeoutMs": 30000 }
+    "options": { "enabled": false, "models": [], "summaryBaseUrl": "", "summaryModel": "", "apiKeyEnv": "", "directSummaryEndpoint": false, "gatewayTimeoutMs": 30000, "summaryProtocol": "chat", "magpieGateway": false, "gatewayProvider": "" }
   }
 }

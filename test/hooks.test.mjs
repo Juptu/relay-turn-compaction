@@ -124,3 +124,71 @@ test('oversized uncached histories fail open without unbounded summary input', a
   const b = body(); b.messages[2].content = 'x'.repeat(270000);
   assert.equal(await hook(b, context()), undefined); assert.equal(calls, 0);
 });
+test('Magpie gateway Responses summary uses local gateway credentials and parses output_text', async () => {
+  let sent;
+  const hook = createHook({ env: { MAGPIE_SUMMARY_GATEWAY_KEY: 'gateway-key-only' }, fetch: async (url, init) => {
+    sent = { url, init, body: JSON.parse(init.body) };
+    return new Response(JSON.stringify({ id: 'resp_summary', status: 'completed', output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'Gateway summary.' }] }] }));
+  } });
+  const opts = { ...options, models: ['imported-3/gpt-6.1-sol'], summaryBaseUrl: 'http://127.0.0.1:3425/v1', summaryModel: 'imported-3/gpt-6.1-sol', apiKeyEnv: 'MAGPIE_SUMMARY_GATEWAY_KEY', summaryProtocol: 'responses', magpieGateway: true, gatewayProvider: 'imported-3', directSummaryEndpoint: false };
+  const request = body(); request.model = 'imported-3/gpt-6.1-sol';
+  const ctx = context({ model: 'imported-3/gpt-6.1-sol', options: opts, protocol: 'chat' });
+  const out = await hook(request, ctx);
+  assert.equal(sent.url, 'http://127.0.0.1:3425/v1/responses');
+  assert.equal(sent.init.headers.authorization, 'Bearer gateway-key-only');
+  assert.equal(sent.body.model, 'imported-3/gpt-6.1-sol');
+  assert.equal(sent.body.store, false); assert.equal(sent.body.stream, false);
+  assert.match(sent.body.instructions, /Summarize the supplied conversation data/);
+  assert.match(sent.body.input, /answer 83/);
+  assert.match(out.messages[2].content, /Gateway summary/);
+  assert.equal(await hook(sent.body, context({ model: 'imported-3/gpt-6.1-sol', protocol: 'responses', path: '/v1/responses', options: opts })), undefined);
+});
+
+test('Magpie gateway mode rejects non-loopback hosts and unsupported summary protocols', async () => {
+  let calls = 0; const hook = createHook({ env: { MAGPIE_SUMMARY_GATEWAY_KEY: 'gateway-key-only' }, fetch: async () => { calls++; return new Response('{}'); } });
+  for (const patch of [{ summaryBaseUrl: 'https://remote.example/v1' }, { summaryBaseUrl: 'http://10.0.0.1:3425/v1' }, { summaryProtocol: 'chat' }, { summaryModel: 'other/gpt' }, { models: ['other/gpt'] }]) {
+    const opts = { ...options, summaryBaseUrl: 'http://127.0.0.1:3425/v1', summaryModel: 'imported-3/gpt-6.1-sol', apiKeyEnv: 'MAGPIE_SUMMARY_GATEWAY_KEY', summaryProtocol: 'responses', magpieGateway: true, gatewayProvider: 'imported-3', directSummaryEndpoint: false, ...patch };
+    const request = body(); request.model = opts.models[0];
+    assert.equal(await hook(request, context({ model: opts.models[0], options: opts })), undefined);
+  }
+  assert.equal(calls, 0);
+});
+
+test('Responses ingress compacts only complete plain-text input arrays and preserves other request fields', async () => {
+  let calls = 0;
+  const hook = setup(async () => { calls++; return good(); });
+  const history = [];
+  for (let i = 1; i <= 95; i++) history.push({ role: 'user', content: `question ${i}` }, { role: 'assistant', content: `answer ${i}` });
+  history.push({ role: 'user', content: 'latest task' });
+  const request = { model: 'allowed', input: history, store: false, stream: false, tools: [{ type: 'function', name: 'future_tool' }] };
+  const ctx = context({ protocol: 'responses', path: '/v1/responses' });
+  const out = await hook(request, ctx);
+  assert.equal(calls, 1);
+  assert.equal(out.input.filter(item => item.role === 'assistant').length, 12);
+  assert.equal(out.input[0].role, 'user');
+  assert.match(out.input[0].content, /Decisions and current task/);
+  assert.deepEqual(out.input.slice(1), history.slice(166));
+  assert.deepEqual(out.tools, request.tools); assert.equal(out.store, false); assert.equal(out.stream, false);
+  assert.deepEqual(request.input, history);
+});
+
+test('Responses stateful, tool, multimodal and unknown shapes pass through without summary', async () => {
+  let calls = 0;
+  const hook = setup(async () => { calls++; return good(); });
+  const history = [];
+  for (let i = 1; i <= 95; i++) history.push({ role: 'user', content: `question ${i}` }, { role: 'assistant', content: `answer ${i}` });
+  const ctx = context({ protocol: 'responses', path: '/v1/responses' });
+  for (const patch of [
+    { previous_response_id: 'resp_previous' },
+    { conversation: 'conversation-id' },
+    { input: [...history.slice(0, -1), { type: 'function_call', call_id: 'call_1', name: 'x', arguments: '{}' }] },
+    { input: [...history.slice(0, -1), { role: 'user', content: [{ type: 'input_image', image_url: 'data:...' }] }] },
+    { input: [...history.slice(0, -1), { role: 'assistant', content: 'opaque', reasoning: 'hidden' }] },
+  ]) {
+    const request = { model: 'allowed', input: history, ...patch };
+    const before = structuredClone(request);
+    assert.equal(await hook(request, ctx), undefined);
+    assert.deepEqual(request, before);
+  }
+  assert.equal(calls, 0);
+});

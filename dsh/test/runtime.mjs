@@ -9,7 +9,7 @@ const { SessionProjectionRegistry } = require('@deepseek-ai/dsh-session-projecti
 const { TokenMeter } = require('@deepseek-ai/dsh-token-meter');
 const { BasicCompactionEngine } = require('@deepseek-ai/dsh-compaction-basic');
 // Exercise the public package export without assuming a local installation path.
-const plugin = await import('@juptu/dsh-turn-compaction');
+const plugin = await import('@juppt/dsh-turn-compaction');
 const ctx = new Context();
 const existingCompaction = { untouched: true };
 ctx.provide('compaction', existingCompaction);

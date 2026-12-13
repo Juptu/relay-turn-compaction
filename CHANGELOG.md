@@ -26,7 +26,7 @@
 ## 0.1.2 — GitHub 仓库更名
 
 - GitHub 仓库由 `Juptu/dsh-turn-compaction` 更名为 `Juptu/xingchi-turn-compaction`，统一 MagPie 与 DSH 的项目入口说明。
-- 保持 MagPie 根包名 `magpie-turn-compaction` 和既有 DSH 子包 ID `@juptu/dsh-turn-compaction` 不变，降低升级对现有安装的影响。
+- 保持 MagPie 根包名 `magpie-turn-compaction` 和既有 DSH 子包 ID `@juppt/dsh-turn-compaction` 不变，降低升级对现有安装的影响。
 - 根包与 DSH 子包版本同步升至 `0.1.2`；摘要默认关闭，星驰配额与真实 >100 轮续接仍无保证。
 
 ## 0.1.1 — 名称与说明同步
@@ -38,7 +38,7 @@
 
 ### 新增
 
-- 双宿主分离：根包 `magpie-turn-compaction` 提供 Magpie 请求 Hook；独立 `@juptu/dsh-turn-compaction` 子包提供 DSH 原生压缩。
+- 双宿主分离：根包 `magpie-turn-compaction` 提供 Magpie 请求 Hook；独立 `@juppt/dsh-turn-compaction` 子包提供 DSH 原生压缩。
 - Magpie 默认关闭；显式模型白名单与直接外部 HTTPS 摘要服务配置，环境变量提供密钥，内部 25 秒截止与取消信号配合，失败原请求透传。
 - Magpie 首版仅支持完整、纯字符串 Chat 历史；含工具/函数调用的历史、多模态和未知消息结构整请求透传；顶层工具声明保留不改。会话隔离的有界 TTL 内存缓存，不写回客户端历史。
 - 保留 DSH 95/12 默认策略、官方 compaction 持久化和工具配对保护、明确轮数错误每步最多一次恢复，以及原有 token 压力压缩。

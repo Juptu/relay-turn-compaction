@@ -22,7 +22,7 @@ GitHub 仓库的 `magpie-plugin` topic 只是**非官方 GitHub 插件发现**�
 
 | 入口 | 安装对象 | 压缩发生在哪里 | 历史是否持久化 |
 | --- | --- | --- | --- |
-| **DSH 原生插件** | [dsh 子包](dsh/package.json)，`@juptu/dsh-turn-compaction` | DSH 官方 compaction 引擎，在会话可见历史达到阈值前处理 | 摘要写入 DSH 会话事件/压缩记录；保留原始日志及工具配对 |
+| **DSH 原生插件** | [dsh 子包](dsh/package.json)，`@juppt/dsh-turn-compaction` | DSH 官方 compaction 引擎，在会话可见历史达到阈值前处理 | 摘要写入 DSH 会话事件/压缩记录；保留原始日志及工具配对 |
 | **Magpie 请求 Hook** | [根包](package.json)，`xingchi-turn-compaction` | 仅改写发给上游的、符合条件的 Chat Completions 请求；摘要可走直接 Chat 接口或通过本机喜鹊网关走 Responses API | **不写回客户端历史**；只使用会话隔离的有界内存 TTL 缓存，重启丢失 |
 
 两者都通过模型生成摘要，**有损、增加调用费用，也可能失败**。缩短请求历史不等于改变账号额度或解除服务端限制，尤其**不保证解决星驰按服务端状态累计计数的轮数上限**。
@@ -33,7 +33,7 @@ GitHub 仓库的 `magpie-plugin` topic 只是**非官方 GitHub 插件发现**�
 
 1. 下载/克隆本仓库，保留目录结构。
 2. 在 DSH 插件管理器中使用本地包/文件夹安装入口，选择克隆目录下的 **`dsh` 文件夹**，即包含 [DSH 清单](dsh/package.json) 的目录。**不要选择仓库根目录**：根包是 Magpie 包，不是 DSH bundle。
-3. 检查包名为 `@juptu/dsh-turn-compaction`，阅读权限、版本兼容与摘要成本后再启用。当前声明兼容 DSH `>=0.2.2-rc.5 <0.3.0-0`，实际 runtime 验证版本为 `0.2.2-rc.5`。
+3. 检查包名为 `@juppt/dsh-turn-compaction`，阅读权限、版本兼容与摘要成本后再启用。当前声明兼容 DSH `>=0.2.2-rc.5 <0.3.0-0`，实际 runtime 验证版本为 `0.2.2-rc.5`。
 
 本文不臆造 DSH 安装 CLI 命令。若使用本地链接安装，使用期间不要删除或移动克隆目录。已有本地安装不会被本仓库自动替换；也不要在旧包仍启用时重复启用新包。
 
@@ -168,4 +168,4 @@ ELECTRON_RUN_AS_NODE=1 "$DSH_NODE_EXECUTABLE" dsh/test/runtime.mjs
 
 ## 4. 发布状态与许可证
 
-公开实验版：Magpie 包 `xingchi-turn-compaction@0.2.2`（npm 已发布），DSH 子包 `@juptu/dsh-turn-compaction@0.1.3`。安装、启用和升级均需你主动执行；仓库不会修改你的 DSH 安装目录或现有本地插件。变更见 [CHANGELOG](CHANGELOG.md)，许可证见 [MIT License](LICENSE)。
+公开实验版：Magpie 包 `xingchi-turn-compaction@0.2.2`（npm 已发布），DSH 子包 `@juppt/dsh-turn-compaction@0.1.3`。安装、启用和升级均需你主动执行；仓库不会修改你的 DSH 安装目录或现有本地插件。变更见 [CHANGELOG](CHANGELOG.md)，许可证见 [MIT License](LICENSE)。

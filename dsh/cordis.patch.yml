@@ -13,7 +13,7 @@
             auto: false
             maxTokens: 16384
         - id: local-turn-compaction
-          name: '@juptu/dsh-turn-compaction'
+          name: '@juppt/dsh-turn-compaction'
           config:
             maxAssistantMessages: 95
             retainAssistantMessages: 12

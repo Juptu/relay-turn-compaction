@@ -140,7 +140,7 @@ test('king wildcard route triggers compaction', async () => {
     },
   });
   await policy.preStep(
-    { agent: { session: {} }, modelSelection: { provider: 'king', model: 'gpt-6.1-sol' }, signal },
+    { agent: { session: {} }, modelSelection: { provider: 'omniai', model: 'gpt-6.1-sol' }, signal },
     async () => 'ok');
   assert.ok(calls >= 1);
 });
@@ -150,7 +150,7 @@ test('Magpie provider ids are resolved from relay URLs, not hard-coded', async (
   const defaults = resolveConfig({});
   const ids = providerIdsForRelayUrls({ providers: [
     { id: 'imported-7', was: ['old-xing'], chat: 'https://api.xingchiapi.com/v1', key: 'not-retained' },
-    { id: 'my-king', responses: 'https://ai.chatflowsai.com/v1' },
+    { id: 'my-king', responses: 'https://sub.omniai.cc/v1' },
     { id: 'someone-else', chat: 'https://api.example.com/v1' },
   ] }, defaults.relayUrls);
   assert.deepEqual(ids, ['imported-7', 'old-xing', 'my-king']);
@@ -158,7 +158,7 @@ test('Magpie provider ids are resolved from relay URLs, not hard-coded', async (
   assert.equal(matchSelection(defaults, { provider: 'magpie', model: 'my-king/future-model' }, ids), true);
   assert.equal(matchSelection(defaults, { provider: 'magpie', model: 'someone-else/gpt-6.3-astra' }, ids), false);
   assert.equal(matchSelection(defaults, { provider: 'magpie', model: 'imported-3/gpt-6.3-astra' }, ids), false);
-  assert.equal(matchSelection(defaults, { provider: 'king', model: 'anything' }, []), true);
+  assert.equal(matchSelection(defaults, { provider: 'omniai', model: 'anything' }, []), true);
 
   const custom = resolveConfig({
     routes: [], providers: ['my-relay-*'], models: ['*/gpt-6.3-astra', 'claude-*'],

@@ -11,7 +11,7 @@ npm 包 `@juppt/dsh-turn-compaction` 已发布，可在 DSH 插件市场搜索�
 ## 策略：默认 85 单元触发，不改原来的工具配对与持久化路径
 
 - 可见历史达到 **85 个请求单元**（assistant 消息 + 工具结果，上游按单元计数、≥100 拒绝）或 95 次回复时，通过 DSH 官方 compaction 引擎生成摘要，保留最近 **12 次回复及完整工具配对**（≤24 单元）。
-- 轮数上限属于中转站，不属于具体模型；喜鹊供应商 ID 每位用户不同且可手动更改，不能写死。插件按 `relayUrls`（默认星驰 `https://api.xingchiapi.com`、King `https://ai.chatflowsai.com`）读取 `~/.config/magpie/providers.json`（或 `XDG_CONFIG_HOME/magpie/providers.json`；便携版用 `magpieProvidersPath` 指定）中各供应商的 endpoint URL，解析当前 ID 及改名前的旧 ID，匹配其下任意模型。每次请求前检查文件签名并监听更新，添加、删除、手动改 ID 后下一次请求即生效。文件含 API Key，插件只提取 ID/URL，不保存、不记录 Key；`autoDetectMagpieProviders: false` 可关闭。直连 `xing/*`、`xingchiapi/*`、`king/*`、`chatflowsai/*` 为兜底，用户也可另配 `providers`/`models` 通配或 `routes`；阈值同样可调，保留数必须小于触发阈值。
+- 轮数上限属于中转站，不属于具体模型；喜鹊供应商 ID 每位用户不同且可手动更改，不能写死。插件按 `relayUrls`（默认星驰 `https://api.xingchiapi.com`、King `https://sub.omniai.cc`）读取 `~/.config/magpie/providers.json`（或 `XDG_CONFIG_HOME/magpie/providers.json`；便携版用 `magpieProvidersPath` 指定）中各供应商的 endpoint URL，解析当前 ID 及改名前的旧 ID，匹配其下任意模型。每次请求前检查文件签名并监听更新，添加、删除、手动改 ID 后下一次请求即生效。文件含 API Key，插件只提取 ID/URL，不保存、不记录 Key；`autoDetectMagpieProviders: false` 可关闭。直连 `xing/*`、`xingchiapi/*`、`omniai/*` 为兜底，用户也可另配 `providers`/`models` 通配或 `routes`；阈值同样可调，保留数必须小于触发阈值。
 - 遇到明确 `session_turn_limit_exceeded` 等轮数限制错误，不论路由名是否匹配，同一步最多压缩重试一次；其他错误不由本插件重试。
 - 预请求压缩失败、取消或没有减少会话可见历史时，不继续发送该次过限请求；错误恢复失败时保留原错误，不静默丢历史。
 - 摘要写入 DSH 会话事件/压缩记录，原始日志保留；不是 Magpie 那种只改写单次请求、内存缓存摘要的方案。

@@ -24,7 +24,7 @@
             # relay below; do not hard-code imported-3 or another user's id.
             relayUrls:
               - https://api.xingchiapi.com
-              - https://ai.chatflowsai.com
+              - https://sub.omniai.cc
             autoDetectMagpieProviders: true
             magpieProvidersPath: ''
             # Optional user-selected provider/model patterns ('*' wildcard).

@@ -53,7 +53,7 @@
       "gatewayProvider": "",
       "relayUrls": [
         "https://api.xingchiapi.com",
-        "https://ai.chatflowsai.com"
+        "https://sub.omniai.cc"
       ],
       "autoDetectMagpieProviders": true,
       "magpieProvidersPath": ""

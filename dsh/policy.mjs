@@ -7,15 +7,14 @@
 // own provider/model patterns or exact routes.
 export const DEFAULT_RELAY_URLS = [
   'https://api.xingchiapi.com',
-  'https://ai.chatflowsai.com',
+  'https://sub.omniai.cc',
 ];
 const DEFAULT_PROVIDERS = [];
 const DEFAULT_MODELS = [];
 const DEFAULT_ROUTES = [
   { provider: 'xing', model: '*' },
   { provider: 'xingchiapi', model: '*' },
-  { provider: 'king', model: '*' },
-  { provider: 'chatflowsai', model: '*' },
+  { provider: 'omniai', model: '*' },
 ];
 
 // Upstream counts request units (assistant messages + *_call entries), not

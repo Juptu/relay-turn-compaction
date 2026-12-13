@@ -441,3 +441,15 @@ test('Gemini generateContent history with function calls compacts', async () => 
   const tail = out.contents.slice(1);
   assert.ok(!tail[0].parts.some(part => part.functionResponse));
 });
+
+test('flatten mode folds older history verbatim without calling a summary model', async () => {
+  let calls = 0;
+  const hook = setup(async () => { calls++; return good(); });
+  const out = await hook(body(), context({ options: { enabled: true, mode: 'flatten', models: ['allowed'] } }));
+  assert.equal(calls, 0);
+  assert.equal(out.messages.filter(m => m.role === 'assistant').length, 12);
+  assert.match(out.messages[2].content, /Archived earlier conversation/);
+  assert.match(out.messages[2].content, /answer 1/);
+  assert.match(out.messages[2].content, /answer 83/);
+  assert.doesNotMatch(out.messages[2].content, /latest task/);
+});

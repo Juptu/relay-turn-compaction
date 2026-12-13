@@ -1,12 +1,36 @@
 {
   "name": "@juppt/dsh-turn-compaction",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "license": "MIT",
-  "repository": { "type": "git", "url": "https://github.com/Juptu/relay-turn-compaction.git", "directory": "dsh" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Juptu/relay-turn-compaction.git",
+    "directory": "dsh"
+  },
   "description": "中转站轮数压缩（适配星驰、OmniAi）— experimental native DSH turn compaction with persisted summaries and complete tool pairs.",
   "type": "module",
-  "exports": { ".": "./host.mjs", "./package.json": "./package.json", "./locale/*.json": "./locale/*.json", "./icon": "./icon.svg" },
-  "files": ["host.mjs", "index.mjs", "policy.mjs", "cordis.patch.yml", "locale", "icon.svg", "README.md", "LICENSE"],
-  "engines": { "dsh": ">=0.2.2-rc.5 <0.4.0-0" },
-  "dsh": { "bundle": { "patch": "./cordis.patch.yml" } }
+  "exports": {
+    ".": "./host.mjs",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "host.mjs",
+    "index.mjs",
+    "policy.mjs",
+    "cordis.patch.yml",
+    "locale",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "dsh": ">=0.2.2-rc.5 <0.4.0-0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
 }

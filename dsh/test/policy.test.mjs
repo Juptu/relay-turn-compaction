@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { foldNodes, selectRange, createPolicy, resolveConfig } from '../policy.mjs';
+import { foldNodes, selectRange, createPolicy, resolveConfig, unitCount } from '../policy.mjs';
 
 function fixture(count) {
   let nodes = [{ seq: 0, kind: 'system/message' }];
@@ -73,7 +73,7 @@ test('range never splits a tool pair and uses surface order, not numeric seq ord
   const range = selectRange(nodes, 12, seq => seq !== 205, () => true);
   assert.deepEqual(range, { start: 1, end: 121 }); // segment capped at 80 units
   const replaced = foldNodes(nodes, { seq: 9999, type: 'user/message', surfaceOp: { op: 'replace', startSeq: 1, endSeq: 204 } });
-  assert.deepEqual(selectRange(replaced, 2, () => true, () => true), { start: 9999, end: 234 });
+  assert.deepEqual(selectRange(replaced, 2, () => true, () => true), { start: 9999, end: 233 });
   assert.equal(replaced[0].seq, 0);
 });
 
@@ -169,4 +169,31 @@ test('Magpie provider ids are resolved from relay URLs, not hard-coded', async (
   assert.equal(custom.maxUnits, 70);
   assert.throws(() => resolveConfig({ relayUrls: [''] }), /relayUrls/);
   assert.throws(() => resolveConfig({ autoDetectMagpieProviders: 'yes' }), /autoDetectMagpieProviders/);
+});
+
+
+test('tool-heavy session with few replies still finds a safe range', async () => {
+  // 10 replies but 100 units: assistants <= retain must not mean no range.
+  let nodes = [{ seq: 0, kind: 'system/message' }, { seq: 1, kind: 'user/message' }];
+  let seq = 2;
+  for (let i = 0; i < 10; i++) {
+    nodes.push({ seq: seq++, kind: 'assistant/message' });
+    for (let j = 0; j < 9; j++) nodes.push({ seq: seq++, kind: 'tool/result' });
+  }
+  nodes.push({ seq: seq++, kind: 'user/message' });
+  const range = selectRange(nodes, 12, () => true, () => true, 24);
+  assert.ok(range);
+  let calls = 0;
+  const policy = createPolicy(config, {
+    read: () => nodes, balancedBefore: () => true, balancedAfter: () => true,
+    async compact(start, end) {
+      calls++;
+      nodes = foldNodes(nodes, { seq: 9999 + calls, type: 'user/message', surfaceOp: { op: 'replace', startSeq: start, endSeq: end } });
+    },
+  });
+  const decision = { accepted: true };
+  assert.equal(await policy.preStep(
+    { agent: { session: {} }, modelSelection: route, signal }, async () => decision), decision);
+  assert.ok(calls >= 1);
+  assert.ok(unitCount(nodes) <= 24);
 });

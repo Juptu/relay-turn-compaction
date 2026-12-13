@@ -148,11 +148,21 @@ export function foldNodes(nodes, event) {
   return [...nodes.slice(0, start), node, ...nodes.slice(end + 1)];
 }
 
-export function selectRange(nodes, retain, balancedBefore, balancedAfter) {
-  const assistants = nodes.flatMap((n, i) => n.kind === 'assistant/message' ? [i] : []);
-  if (assistants.length <= retain) return null;
+export function selectRange(nodes, retain, balancedBefore, balancedAfter, retainUnits = 24) {
   const first = nodes[0]?.kind === 'system/message' ? 1 : 0;
-  let keep = assistants[assistants.length - retain];
+  const assistants = nodes.filter(n => n.kind === 'assistant/message').length;
+  if (assistants <= retain && unitCount(nodes) <= retainUnits) return null;
+  // Smallest keep index whose tail fits both retain budgets. This must be
+  // unit-aware: a tool-heavy session can exceed the unit cap with far fewer
+  // than `retain` replies, and still needs a range.
+  let keep = -1;
+  for (let i = first + 1; i < nodes.length; i++) {
+    const tail = nodes.slice(i);
+    if (tail.filter(n => n.kind === 'assistant/message').length > retain) continue;
+    if (unitCount(tail) > retainUnits) continue;
+    keep = i; break;
+  }
+  if (keep < 0) return null;
   // Include the user/tool context preceding the first retained assistant.
   while (keep > first && nodes[keep - 1].kind !== 'assistant/message' && nodes[keep - 1].kind !== 'tool/result') keep--;
   while (keep > first && (!balancedBefore(nodes[keep].seq) || !balancedAfter(nodes[keep - 1].seq))) keep--;
@@ -177,7 +187,8 @@ export function createPolicy(config, deps) {
     signal.throwIfAborted();
     const before = deps.read(agent.session);
     const range = selectRange(before, config.retainAssistantMessages,
-      seq => deps.balancedBefore(agent.session, seq), seq => deps.balancedAfter(agent.session, seq));
+      seq => deps.balancedBefore(agent.session, seq), seq => deps.balancedAfter(agent.session, seq),
+      config.retainUnits);
     if (!range) throw new Error('turn compaction: no safe range; refusing to send an over-limit request');
     await deps.compact(range.start, range.end, agent, signal);
     signal.throwIfAborted();

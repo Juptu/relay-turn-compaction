@@ -2,7 +2,7 @@
 
 ## DSH 0.1.10 — summary-not-smaller 重试（待发布）
 
-- 后端以「summary is not smaller than the shadowed content」拒绝段压缩时不再直接失败本轮：先试更大段（95 单元、保留更少）提高摘要/原文比，再逐级缩小重试；无效果段同样换尺寸重试。
+- 后端以「summary is not smaller than the shadowed content」拒绝段压缩时不再直接失败本轮：被拒后改试更大段（95 单元、保留更少）提高摘要/原文比，再逐级缩小重试；无效果段同样换尺寸重试。
 
 ## 0.3.1 — 新图标与说明（已发布）
 

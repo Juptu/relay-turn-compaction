@@ -188,11 +188,11 @@ export function createPolicy(config, deps) {
     // The compaction backend can no-op or reject a segment: its summary
     // request may fail upstream, or the summary may not be smaller than a
     // short segment ("summary is not smaller than the shadowed content").
-    // Try a larger segment first (better summary/content ratio), then
-    // progressively smaller ones, instead of failing the turn.
+    // On rejection try a larger segment (better summary/content
+    // ratio), then progressively smaller ones, instead of failing the turn.
     const attempts = [
-      { segmentUnits: 95, retainUnits: Math.min(config.retainUnits, 12) },
       { segmentUnits: 80, retainUnits: config.retainUnits },
+      { segmentUnits: 95, retainUnits: Math.min(config.retainUnits, 12) },
       { segmentUnits: 60, retainUnits: config.retainUnits },
       { segmentUnits: 40, retainUnits: config.retainUnits },
     ];

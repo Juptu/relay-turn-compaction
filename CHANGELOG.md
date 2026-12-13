@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.2 — 通用中转站定位与单元计数
+
+- 仓库更名为 `relay-turn-compaction`，定位从星驰专属改为通用中转站，适配星驰、OmniAi。
+- DSH 子包（0.1.3）改为按请求单元计数触发压缩：85 单元（assistant 消息 + 工具结果）或 95 次回复，保留最近 12 次回复（≤24 单元）；默认路由新增 `omniai/*`、`xingchiapi/*` 等通配。
+
 ## 0.2.1 — npm 包名更正
 
 - 根 npm 包更名为 `xingchi-turn-compaction`，与仓库及项目主题一致；Magpie 安装 spec 随之调整。

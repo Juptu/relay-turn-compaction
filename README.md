@@ -1,6 +1,6 @@
 # 中转站长任务轮数压缩 · 双宿主公开实验版
 
-**v0.2.1 · MIT · Juptu · npm 已发布；Magpie 市场收录 PR 待审核。** 仓库：[Juptu/turn-compaction](https://github.com/Juptu/turn-compaction)。这是社区实验项目，不是 xingchi·API站、DSH 或 Magpie 的官方插件、官方推荐或配额扩容工具。
+**v0.2.1 · MIT · Juptu · npm 已发布；Magpie 市场收录 PR 待审核。** 仓库：[Juptu/relay-turn-compaction](https://github.com/Juptu/relay-turn-compaction)。这是社区实验项目，不是 xingchi·API站、DSH 或 Magpie 的官方插件、官方推荐或配额扩容工具。
 现可使用 `magpie plugin add npm:xingchi-turn-compaction` 安装。旧包 `magpie-turn-compaction@0.2.0` 保持不变；新包 `xingchi-turn-compaction@0.2.1` 已发布。
 GitHub 仓库的 `magpie-plugin` topic 只是**非官方 GitHub 插件发现**方式，不代表已进入 Magpie 官方推荐列表。npm 发布也不自动代表官方市场收录；市场收录 PR [#2435](https://github.com/magpie-community/plugins/pull/2435) 尚待维护者审核与合并。
 
@@ -55,13 +55,13 @@ GitHub 仓库的 `magpie-plugin` topic 只是**非官方 GitHub 插件发现**�
 根包是 Magpie Hook 包。Git 安装示例：
 
 ```sh
-magpie plugin add github:Juptu/turn-compaction
+magpie plugin add github:Juptu/relay-turn-compaction
 ```
 
 下载/克隆后也可使用本地仓库路径安装：
 
 ```sh
-magpie plugin add ./xingchi-turn-compaction
+magpie plugin add ./relay-turn-compaction
 ```
 
 Windows 请使用对应的实际本地路径。安装后按你的 Magpie 版本在插件配置中编辑 options。安装语法与最低宿主要求应以所用版本的 `magpie plugin add --help` 为准。

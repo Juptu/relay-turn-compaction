@@ -126,6 +126,12 @@ function config(options, env, detectProviderIds = () => []) {
   } else if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || isIP(host.replace(/^\[|\]$/g, '')) || !host.includes('.') || /(^|\.)(localhost|local|internal|lan|home|test|invalid)$/.test(host)) return;
   const apiKey = env[apiKeyEnv];
   if (typeof apiKey !== 'string' || !apiKey.trim() || /[\r\n]/.test(apiKey)) return;
+  const agentPatterns = value => value === undefined ? []
+    : Array.isArray(value) && value.every(v => typeof v === 'string' && v.trim()) ? value : null;
+  const agents = agentPatterns(options.agents);
+  const excludeAgents = options.excludeAgents === undefined
+    ? ['dsh', 'deepseek-harness'] : agentPatterns(options.excludeAgents);
+  if (!agents || !excludeAgents) return;
   const threshold = options.maxAssistantMessages ?? 95;
   const retain = options.retainAssistantMessages ?? 12;
   if (!Number.isInteger(threshold) || threshold < 2 || threshold > 96 || !Number.isInteger(retain) || retain < 1 || retain >= threshold) return;
@@ -133,7 +139,7 @@ function config(options, env, detectProviderIds = () => []) {
   const suffix = summaryProtocol === 'responses' ? '/responses'
     : summaryProtocol === 'anthropic' ? '/messages' : '/chat/completions';
   const endpoint = url.href.replace(/\/+$/, '') + (basePath.endsWith('/v1') ? suffix : `/v1${suffix}`);
-  return { models, detectedProviderIds, summaryModel, apiKeyEnv, apiKey, endpoint, summaryProtocol, magpieGateway, threshold, retain };
+  return { models, detectedProviderIds, summaryModel, apiKeyEnv, apiKey, endpoint, summaryProtocol, magpieGateway, agents, excludeAgents, threshold, retain };
 }
 
 const PROTOCOLS = {
@@ -278,6 +284,12 @@ export function createHook({ fetch: transport = globalThis.fetch, env = process.
     try {
       if (ctx.signal?.aborted) return;
       const cfg = config(ctx.options, env, detect); if (!cfg) return;
+      // One gateway aggregates many clients: DSH compresses natively, so by
+      // default the hook skips it and serves the other clients instead.
+      const agentNames = [ctx.agent, ctx.caller?.agent, ctx.caller?.name]
+        .filter(name => typeof name === 'string' && name.trim());
+      if (cfg.excludeAgents.some(pattern => agentNames.some(name => matchModel(pattern, name)))) return;
+      if (cfg.agents.length && !cfg.agents.some(pattern => agentNames.some(name => matchModel(pattern, name)))) return;
       const plan = inspect(body, ctx, cfg); if (!plan) return;
       const { sourceMessages: messages, history, protocol } = plan;
       const scopeData = [POLICY, ctx.session, ctx.agent, ctx.caller, ctx.key?.id, ctx.model, cfg.endpoint, cfg.summaryModel, cfg.apiKeyEnv, digest(cfg.apiKey), cfg.threshold, cfg.retain, protocol];

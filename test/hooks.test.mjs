@@ -336,3 +336,18 @@ test('summary protocol can be Chat, Responses or Anthropic in gateway mode', asy
     }
   }
 });
+
+
+test('hook skips DSH by default and can scope to named agents', async () => {
+  let calls = 0;
+  const hook = setup(async () => { calls++; return good(); });
+  assert.equal(await hook(body(), context({ agent: 'dsh' })), undefined);
+  assert.equal(await hook(body(), context({ caller: { agent: 'deepseek-harness' } })), undefined);
+  assert.ok(await hook(body(), context({ agent: 'codex' })));
+  assert.ok(await hook(body(), context({ agent: 'claude-desktop' })));
+  assert.equal(calls, 2);
+  const scoped = { ...options, agents: ['codex', 'pi*'], excludeAgents: [] };
+  assert.ok(await hook(body(), context({ agent: 'pi-desktop', options: scoped })));
+  assert.equal(await hook(body(), context({ agent: 'claude-desktop', options: scoped })), undefined);
+  assert.ok(await hook(body(), context({ agent: 'dsh', options: { ...scoped, agents: ['dsh'] } })));
+});

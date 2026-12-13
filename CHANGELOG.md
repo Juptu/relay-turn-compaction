@@ -6,6 +6,7 @@
 - Chat Completions 与 Responses 入口的 `content` 现也接受纯文本块数组（Responses 为 `input_text`/`output_text`）。
 - 摘要协议 `summaryProtocol` 三选一：`chat` / `responses` / `anthropic`，直连与喜鹊网关模式均可；Anthropic 摘要走 `/v1/messages` 并带 `x-api-key`、`anthropic-version` 头。`summaryBaseUrl` 不带 `/v1` 时自动补齐。
 - DSH 子包不变（协议由 DSH 原生 compaction 决定）。
+- 喜鹊聚合多客户端时 Hook 默认跳过 DSH（`excludeAgents`），只服务 Codex/Pi/Claude 等其他客户端，避免叠加压缩；`agents` 可设客户端白名单。
 
 ## 0.2.3 / DSH 0.1.6 — 用户自选模型与中转站级限制
 

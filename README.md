@@ -116,7 +116,7 @@ GitHub 仓库的 `magpie-plugin` topic 是非官方发现方式，不代表 Magp
 - **OpenAI Chat Completions**（`POST /v1/chat/completions`）：`messages` 中开头连续的 `system`/`developer` 后接 `user`/`assistant`；`content` 可为字符串或纯文本块数组。
 - **OpenAI Responses**（`POST /v1/responses`）：无状态 `input` 消息数组，`content` 可为字符串或 `input_text`/`output_text` 文本块。
 - **Anthropic Messages**（`POST /v1/messages`）：`messages` 中 `user`/`assistant` 交替，`content` 可为字符串或 `text` 块；顶层 `system` 原样保留，摘要合并进保留段首条 user 消息以维持角色交替。
-必须达到阈值且命中模型选择。摘要提示按协议发送：Chat 用 system 消息、Responses 用 `instructions`、Anthropic 用顶层 `system`。DSH 入口与协议无关，摘要由 DSH 原生 compaction 按其供应商协议发送。
+必须达到阈值且命中模型选择。摘要提示按协议发送：Chat 用 system 消息、Responses 用 `instructions`、Anthropic 用顶层 `system`。DSH 入口与协议无关，摘要由 DSH 原生 compaction 按其供应商协议发送。喜鹊是聚合网关时，Hook 默认跳过 DSH 客户端（`excludeAgents: ["dsh", "deepseek-harness"]`），只服务 Codex、Pi、Claude 等其他接入喜鹊的客户端，避免与 DSH 原生压缩叠加；可用 `agents` 白名单进一步限定客户端（通配），或把 `excludeAgents` 设为 `[]` 取消跳过。
 
 存在以下任意情况时，**整个请求原样透传，不部分裁剪、不发起摘要**：
 

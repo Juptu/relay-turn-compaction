@@ -17,8 +17,16 @@
           config:
             maxAssistantMessages: 95
             retainAssistantMessages: 12
+            maxUnits: 85
+            retainUnits: 24
             routes:
               - provider: magpie
                 model: imported-3/gpt-6.1-sol
+              - provider: magpie
+                model: xingchiapi/*
               - provider: xing
                 model: gpt-6.1-sol
+              - provider: xingchiapi
+                model: '*'
+              - provider: omniai
+                model: '*'

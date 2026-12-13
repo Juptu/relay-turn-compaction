@@ -1,21 +1,40 @@
 const DEFAULT_ROUTES = [
   { provider: 'magpie', model: 'imported-3/gpt-6.1-sol' },
+  { provider: 'magpie', model: 'xingchiapi/*' },
   { provider: 'xing', model: 'gpt-6.1-sol' },
+  { provider: 'xingchiapi', model: '*' },
+  { provider: 'omniai', model: '*' },
 ];
+
+// Upstream counts request units (assistant messages + *_call entries), not
+// replies: a tool-heavy reply can burn many units. tool/result nodes are the
+// visible proxy for *_call entries in the surface projection.
+export const unitCount = nodes =>
+  nodes.filter(n => n.kind === 'assistant/message' || n.kind === 'tool/result').length;
+
+export function matchRoute(routes, route) {
+  if (!route) return false;
+  return routes.some(r => r.provider === route.provider
+    && (r.model === '*' || r.model === route.model
+      || (r.model.endsWith('/*') && String(route.model).startsWith(r.model.slice(0, -1)))));
+}
 
 export function resolveConfig(input = {}) {
   for (const key of Object.keys(input)) {
-    if (!['maxAssistantMessages', 'retainAssistantMessages', 'routes'].includes(key)) throw new TypeError(`unknown configuration field: ${key}`);
+    if (!['maxAssistantMessages', 'retainAssistantMessages', 'maxUnits', 'retainUnits', 'routes'].includes(key)) throw new TypeError(`unknown configuration field: ${key}`);
   }
   const maxAssistantMessages = input.maxAssistantMessages ?? 95;
   const retainAssistantMessages = input.retainAssistantMessages ?? 12;
-  for (const n of [maxAssistantMessages, retainAssistantMessages]) {
+  const maxUnits = input.maxUnits ?? 85;
+  const retainUnits = input.retainUnits ?? 24;
+  for (const n of [maxAssistantMessages, retainAssistantMessages, maxUnits, retainUnits]) {
     if (!Number.isSafeInteger(n) || n < 1) throw new TypeError('message budgets must be positive safe integers');
   }
   if (retainAssistantMessages >= maxAssistantMessages) throw new TypeError('retainAssistantMessages must be below maxAssistantMessages');
+  if (retainUnits >= maxUnits) throw new TypeError('retainUnits must be below maxUnits');
   const routes = input.routes ?? DEFAULT_ROUTES;
   if (!Array.isArray(routes) || routes.some(r => !r || typeof r.provider !== 'string' || !r.provider || typeof r.model !== 'string' || !r.model)) throw new TypeError('routes must contain provider/model pairs');
-  return { maxAssistantMessages, retainAssistantMessages, routes: routes.map(r => ({ ...r })) };
+  return { maxAssistantMessages, retainAssistantMessages, maxUnits, retainUnits, routes: routes.map(r => ({ ...r })) };
 }
 
 // Framework-driven, JSON-only projection: no history polling or custom log events.
@@ -37,9 +56,14 @@ export function selectRange(nodes, retain, balancedBefore, balancedAfter) {
   // Include the user/tool context preceding the first retained assistant.
   while (keep > first && nodes[keep - 1].kind !== 'assistant/message' && nodes[keep - 1].kind !== 'tool/result') keep--;
   while (keep > first && (!balancedBefore(nodes[keep].seq) || !balancedAfter(nodes[keep - 1].seq))) keep--;
-  // A summary request must itself remain below the upstream 100-ish reply cap.
-  const cap = assistants[96];
-  if (cap !== undefined && keep > cap) {
+  // A summary request must itself remain below the upstream unit cap:
+  // at most 80 units (assistant + tool/result) per compacted segment.
+  let units = 0, cap = keep;
+  for (let i = first; i < keep; i++) {
+    if (nodes[i].kind === 'assistant/message' || nodes[i].kind === 'tool/result') units++;
+    if (units > 80) { cap = i; break; }
+  }
+  if (cap < keep) {
     keep = cap;
     while (keep > first && (!balancedBefore(nodes[keep].seq) || !balancedAfter(nodes[keep - 1].seq))) keep--;
   }
@@ -58,12 +82,14 @@ export function createPolicy(config, deps) {
     await deps.compact(range.start, range.end, agent, signal);
     signal.throwIfAborted();
     const after = deps.read(agent.session);
-    if (after.filter(n => n.kind === 'assistant/message').length >= before.filter(n => n.kind === 'assistant/message').length) throw new Error('turn compaction: no durable reduction was committed');
+    if (unitCount(after) >= unitCount(before)) throw new Error('turn compaction: no durable reduction was committed');
   }
   async function compact(agent, signal) {
     for (let attempts = 0; attempts < 32; attempts++) {
       await compactOnce(agent, signal);
-      if (deps.read(agent.session).filter(n => n.kind === 'assistant/message').length <= config.retainAssistantMessages) return;
+      const nodes = deps.read(agent.session);
+      if (unitCount(nodes) <= config.retainUnits
+        && nodes.filter(n => n.kind === 'assistant/message').length <= config.retainAssistantMessages) return;
     }
     throw new Error('turn compaction: history exceeds the bounded recovery budget');
   }
@@ -71,9 +97,12 @@ export function createPolicy(config, deps) {
     async preStep(payload, next) {
       const { agent, modelSelection, signal } = payload;
       signal.throwIfAborted();
-      if (config.routes.some(r => r.provider === modelSelection.provider && r.model === modelSelection.model)) {
-        const replies = deps.read(agent.session).filter(n => n.kind === 'assistant/message').length;
-        if (replies >= config.maxAssistantMessages) await compact(agent, signal);
+      if (matchRoute(config.routes, modelSelection)) {
+        const nodes = deps.read(agent.session);
+        const replies = nodes.filter(n => n.kind === 'assistant/message').length;
+        if (replies >= config.maxAssistantMessages || unitCount(nodes) >= config.maxUnits) {
+          await compact(agent, signal);
+        }
       }
       return next();
     },
@@ -82,7 +111,7 @@ export function createPolicy(config, deps) {
       const marker = `${turn}:${step}`;
       const isLimit = /session_turn_limit_exceeded|This conversation has reached \d+ model turns|当前会话模型已回复\s*\d+\s*轮/i.test(`${failure.code ?? ''} ${failure.message ?? ''}`);
       const route = deps.route?.(agent, payload.provider);
-      if (!route || !config.routes.some(r => r.provider === route.provider && r.model === route.model)
+      if (!matchRoute(config.routes, route)
         || !isLimit || signal.aborted || retried.get(agent) === marker) return next();
       retried.set(agent, marker);
       try {

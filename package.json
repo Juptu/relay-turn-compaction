@@ -4,14 +4,14 @@
   "description": "Experimental Magpie plugin for Xingchi long-task history compaction (喜鹊星驰长任务历史压缩、百轮续接尝试；不保证解除服务端限制).",
   "type": "module",
   "license": "MIT",
-  "repository": { "type": "git", "url": "https://github.com/Juptu/xingchi-turn-compaction.git" },
+  "repository": { "type": "git", "url": "https://github.com/Juptu/turn-compaction.git" },
   "keywords": ["magpie-plugin", "opencode", "opencode-plugin", "compaction", "summarization", "magpie", "xingchi", "long-task", "conversation-history", "100-turn-limit", "中文"],
   "files": ["hooks.mjs", "dsh", "icon.svg", "README.md", "LICENSE", "CHANGELOG.md"],
   "scripts": { "test": "node --test test/*.test.mjs dsh/test/policy.test.mjs" },
   "magpie": {
     "name": "喜鹊星驰长任务压缩",
     "summary": { "en": "Magpie hook for Xingchi long tasks: opt-in plain-text history summaries; no guarantee of bypassing server-side turn limits.", "zh": "喜鹊星驰长任务/百轮历史压缩实验插件：针对星驰中转站压缩纯文本历史；默认关闭，不保证解除服务端限制。" },
-    "icon": "https://raw.githubusercontent.com/Juptu/xingchi-turn-compaction/main/icon.svg",
+    "icon": "https://raw.githubusercontent.com/Juptu/turn-compaction/main/icon.svg",
     "hooks": "./hooks.mjs",
     "options": { "enabled": false, "models": [], "summaryBaseUrl": "", "summaryModel": "", "apiKeyEnv": "", "directSummaryEndpoint": false, "gatewayTimeoutMs": 30000, "summaryProtocol": "chat", "magpieGateway": false, "gatewayProvider": "" }
   }

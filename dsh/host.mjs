@@ -14,6 +14,8 @@ export const inject = ['compaction', 'sessionProjections'];
 export const Config = schema.object({
   maxAssistantMessages: schema.number().step(1).min(2),
   retainAssistantMessages: schema.number().step(1).min(1),
+  maxUnits: schema.number().step(1).min(2),
+  retainUnits: schema.number().step(1).min(1),
   routes: schema.array(schema.object({ provider: schema.string().required(), model: schema.string().required() })).default(resolveConfig().routes),
 });
 

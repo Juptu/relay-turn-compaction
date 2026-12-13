@@ -4,7 +4,7 @@
 
 ## 安装本子包，不是根包
 
-下载或克隆 [Juptu/xingchi-turn-compaction](https://github.com/Juptu/xingchi-turn-compaction)，在 DSH 插件管理器的本地包/文件夹安装入口中选择克隆目录下的 **`dsh` 文件夹**，其清单名应为 `@juptu/dsh-turn-compaction`。不提供未经验证的 CLI 安装命令。
+下载或克隆 [Juptu/turn-compaction](https://github.com/Juptu/turn-compaction)，在 DSH 插件管理器的本地包/文件夹安装入口中选择克隆目录下的 **`dsh` 文件夹**，其清单名应为 `@juptu/dsh-turn-compaction`。不提供未经验证的 CLI 安装命令。
 
 声明兼容 DSH `>=0.2.2-rc.5 <0.3.0-0`；已在 DSH `0.2.2-rc.5` 的实际运行时验证。使用本地链接安装期间请勿删除或移动目录；已有本地安装不会自动被迁移或替换。避免同时启用旧本地包与本包。
 

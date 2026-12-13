@@ -1,12 +1,22 @@
-# 喜鹊星驰长任务压缩 · 双宿主公开实验版
+# 中转站长任务轮数压缩 · 双宿主公开实验版
 
-**v0.2.1 · MIT · Juptu · npm 已发布；Magpie 市场收录 PR 待审核。** 仓库：[Juptu/xingchi-turn-compaction](https://github.com/Juptu/xingchi-turn-compaction)。这是社区实验项目，不是 xingchi·API站、DSH 或 Magpie 的官方插件、官方推荐或配额扩容工具。
+**v0.2.1 · MIT · Juptu · npm 已发布；Magpie 市场收录 PR 待审核。** 仓库：[Juptu/turn-compaction](https://github.com/Juptu/turn-compaction)。这是社区实验项目，不是 xingchi·API站、DSH 或 Magpie 的官方插件、官方推荐或配额扩容工具。
 现可使用 `magpie plugin add npm:xingchi-turn-compaction` 安装。旧包 `magpie-turn-compaction@0.2.0` 保持不变；新包 `xingchi-turn-compaction@0.2.1` 已发布。
 GitHub 仓库的 `magpie-plugin` topic 只是**非官方 GitHub 插件发现**方式，不代表已进入 Magpie 官方推荐列表。npm 发布也不自动代表官方市场收录；市场收录 PR [#2435](https://github.com/magpie-community/plugins/pull/2435) 尚待维护者审核与合并。
 
 GitHub 仓库的 `magpie-plugin` topic 只是**非官方 GitHub 插件发现**方式，不代表已进入 Magpie 官方推荐列表。npm 发布也不自动代表官方市场收录。
 
-**针对 xingchi·API站的长任务场景**：为其 `session_turn_limit_exceeded` 会话轮数上限错误设计，通过模型摘要缩短发送给上游的历史。启用后的默认策略为 **95 次 assistant 回复触发、保留最近 12 次回复**；喜鹊入口默认关闭，须先完成显式配置。**不修改 API 站账号配额，不保证解除服务端轮数限制，也未验证真实星驰超过 100 轮。** 其他服务商的兼容性不作承诺。
+**针对带会话轮数上限的中转站长任务场景**（星驰、OmniAi 等 Sub2API 站）：为其 `session_turn_limit_exceeded` 会话轮数上限错误设计，通过模型摘要缩短发送给上游的历史。启用后的默认策略为 **85 个请求单元（assistant 消息 + 工具调用）或 95 次回复触发、保留最近 12 次回复（≤24 单元）**；喜鹊入口默认关闭，须先完成显式配置。**不修改 API 站账号配额，不保证解除服务端轮数限制，也未验证真实星驰超过 100 轮。** 其他服务商的兼容性不作承诺。
+
+已适配的中转站（默认路由覆盖）：
+
+| 站点 | 类型 | 默认路由 |
+| --- | --- | --- |
+| 星驰API | Sub2API | `magpie/imported-3/gpt-6.1-sol`、`magpie/xingchiapi/*`、`xing/gpt-6.1-sol`、`xingchiapi/*` |
+| OmniAi | Sub2API | `omniai/*` |
+
+其他带 `session_turn_limit_exceeded` 轮数上限的 Sub2API 中转站，把其 provider/model
+加进 `routes`（模型支持 `*` 与 `前缀/*` 通配）即可适配。
 
 同一个仓库提供两个**不同机制**的入口。编程、工具调用和长任务用户优先使用 **DSH 原生子包**，不要在同一路径叠加两层压缩。
 
@@ -29,8 +39,8 @@ GitHub 仓库的 `magpie-plugin` topic 只是**非官方 GitHub 插件发现**�
 
 ### 默认策略与边界
 
-- 默认在可见历史达到 **95 次 assistant 回复**时调用 DSH 原生压缩，保留最近 **12 次回复及完整工具配对**；阈值可配置。
-- 默认只匹配 `provider: magpie / model: imported-3/gpt-6.1-sol` 和 `provider: xing / model: gpt-6.1-sol`，其他路由不处理。请根据真实 provider/model 配置 `routes`，不要把两者拼成一个字符串。
+- 默认在可见历史达到 **85 个请求单元**（assistant 消息 + 工具结果，上游按单元计数、≥100 拒绝）或 95 次回复时调用 DSH 原生压缩，保留最近 **12 次回复及完整工具配对**（≤24 单元）；阈值可配置（`maxUnits`/`retainUnits`）。
+- 默认匹配星驰与 OmniAi 的常见路由（`magpie/imported-3/gpt-6.1-sol`、`magpie/xingchiapi/*`、`xing/gpt-6.1-sol`、`xingchiapi/*`、`omniai/*`，模型支持 `*` 与 `前缀/*` 通配），其他路由不处理。请根据真实 provider/model 配置 `routes`，不要把两者拼成一个字符串。
 - 使用独立隔离组中的官方 `dsh-compaction-basic` 后端，`auto: false`、摘要输出上限 `16384` token；原有 token 压力压缩策略和根 compaction 服务不被覆盖。
 - 明确的上游轮数错误在同一步最多尝试一次压缩重试；其他错误不会由本插件触发重试。超长历史分批处理，单批不超过 96 次旧回复。
 - 预请求压缩失败、取消或没有真正减少会话可见历史时，**阻止该次过限请求**，不静默删除历史；错误恢复失败保留原错误。此行为不同于 Magpie Hook 的 fail-open。
@@ -45,7 +55,7 @@ GitHub 仓库的 `magpie-plugin` topic 只是**非官方 GitHub 插件发现**�
 根包是 Magpie Hook 包。Git 安装示例：
 
 ```sh
-magpie plugin add github:Juptu/xingchi-turn-compaction
+magpie plugin add github:Juptu/turn-compaction
 ```
 
 下载/克隆后也可使用本地仓库路径安装：

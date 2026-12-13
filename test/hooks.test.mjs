@@ -32,9 +32,9 @@ test('95 replies become a user summary and 12 replies without mutating input or 
   assert.doesNotMatch(sent.body.messages[1].content, /answer 84|latest task|fake-secret/);
 });
 
-test('94, disabled, missing required fields, disallowed model and unsupported protocol are no-ops', async () => {
+test('84 units, disabled, missing required fields, disallowed model and unsupported protocol are no-ops', async () => {
   let calls = 0; const hook = setup(async () => { calls++; return good(); });
-  assert.equal(await hook(body(94), context()), undefined);
+  assert.equal(await hook(body(84), context()), undefined);
   for (const patch of [{ enabled: false }, { models: [] }, { apiKeyEnv: '' }, { summaryModel: '' }, { directSummaryEndpoint: false }, { gatewayTimeoutMs: 1000 }, { summaryBaseUrl: '' }]) {
     assert.equal(await hook(body(), context({ options: { ...options, ...patch } })), undefined);
   }
@@ -42,12 +42,9 @@ test('94, disabled, missing required fields, disallowed model and unsupported pr
   assert.equal(calls, 0);
 });
 
-test('tool, function, multimodal, incremental, unknown shapes and mid-history instructions pass through', async () => {
+test('multimodal, incremental, unknown shapes and mid-history instructions pass through', async () => {
   let calls = 0; const hook = setup(async () => { calls++; return good(); });
   for (const message of [
-    { role: 'tool', content: 'result', tool_call_id: 't' },
-    { role: 'assistant', content: '', tool_calls: [] },
-    { role: 'assistant', content: '', function_call: {} },
     { role: 'user', content: [{ type: 'image_url', image_url: { url: 'data:...' } }] },
     { role: 'assistant', content: 'hidden', reasoning_content: 'opaque' },
     { role: 'user', content: 'named', name: 'named' },
@@ -172,7 +169,7 @@ test('Responses ingress compacts only complete plain-text input arrays and prese
   assert.deepEqual(request.input, history);
 });
 
-test('Responses stateful, tool, multimodal and unknown shapes pass through without summary', async () => {
+test('Responses stateful, multimodal and unknown shapes pass through without summary', async () => {
   let calls = 0;
   const hook = setup(async () => { calls++; return good(); });
   const history = [];
@@ -181,7 +178,6 @@ test('Responses stateful, tool, multimodal and unknown shapes pass through witho
   for (const patch of [
     { previous_response_id: 'resp_previous' },
     { conversation: 'conversation-id' },
-    { input: [...history.slice(0, -1), { type: 'function_call', call_id: 'call_1', name: 'x', arguments: '{}' }] },
     { input: [...history.slice(0, -1), { role: 'user', content: [{ type: 'input_image', image_url: 'data:...' }] }] },
     { input: [...history.slice(0, -1), { role: 'assistant', content: 'opaque', reasoning: 'hidden' }] },
   ]) {
@@ -297,13 +293,14 @@ test('Anthropic Messages ingress compacts text blocks and preserves system/tools
   assert.deepEqual(out.tools, before.tools);
   assert.equal(out.max_tokens, 4096);
 
-  // Tool blocks are not plain text: pass through untouched.
+  // A tool_use block in the summarized prefix is folded into the summary.
   const toolRequest = structuredClone(request);
   toolRequest.messages.splice(20, 0, { role: 'assistant', content: [{ type: 'tool_use', id: 't1', name: 'x', input: {} }] });
-  assert.equal(await hook(toolRequest, context({
+  const toolOut = await hook(toolRequest, context({
     protocol: 'anthropic', path: '/v1/messages',
     options: { ...options, summaryProtocol: 'anthropic' },
-  })), undefined);
+  }));
+  assert.ok(toolOut);
 });
 
 test('summary protocol can be Chat, Responses or Anthropic in gateway mode', async () => {
@@ -350,4 +347,68 @@ test('hook skips DSH by default and can scope to named agents', async () => {
   assert.ok(await hook(body(), context({ agent: 'pi-desktop', options: scoped })));
   assert.equal(await hook(body(), context({ agent: 'claude-desktop', options: scoped })), undefined);
   assert.ok(await hook(body(), context({ agent: 'dsh', options: { ...scoped, agents: ['dsh'] } })));
+});
+
+test('Chat tool history compacts by units and never splits a tool pair', async () => {
+  let sent;
+  const hook = setup(async (url, init) => { sent = JSON.parse(init.body); return good(); });
+  const messages = [{ role: 'system', content: 'sys' }, { role: 'user', content: 'task' }];
+  for (let i = 1; i <= 50; i++) {
+    messages.push({ role: 'assistant', content: '', tool_calls: [{ id: `c${i}`, type: 'function', function: { name: 'read_file', arguments: `{"path":"f${i}"}` } }] });
+    messages.push({ role: 'tool', tool_call_id: `c${i}`, content: `result ${i}` });
+  }
+  messages.push({ role: 'user', content: 'continue' });
+  const out = await hook({ model: 'allowed', messages }, context());
+  assert.ok(out);
+  assert.equal(out.messages[0].role, 'system');
+  assert.match(out.messages[1].content, /Decisions and current task/);
+  const tail = out.messages.slice(2);
+  assert.notEqual(tail[0].role, 'tool');
+  const callIds = new Set(tail.flatMap(m => (m.tool_calls ?? []).map(c => c.id)));
+  for (const m of tail) if (m.role === 'tool') assert.ok(callIds.has(m.tool_call_id));
+  assert.ok(tail.filter(m => m.role === 'assistant').length <= 12);
+  assert.match(sent.messages[1].content, /tool call read_file/);
+  assert.match(sent.messages[1].content, /result 38/);
+});
+
+test('Responses function_call history compacts and keeps pairs intact', async () => {
+  const hook = setup(async () => good());
+  const input = [{ role: 'user', content: 'task' }];
+  for (let i = 1; i <= 50; i++) {
+    input.push({ type: 'reasoning', id: `r${i}`, summary: [] });
+    input.push({ type: 'function_call', call_id: `c${i}`, name: 'shell', arguments: `{"cmd":"ls ${i}"}` });
+    input.push({ type: 'function_call_output', call_id: `c${i}`, output: `out ${i}` });
+  }
+  input.push({ role: 'user', content: 'continue' });
+  const out = await hook({ model: 'allowed', input }, context({ protocol: 'responses', path: '/v1/responses' }));
+  assert.ok(out);
+  assert.match(out.input[0].content, /Decisions and current task/);
+  const tail = out.input.slice(1);
+  assert.notEqual(tail[0].type, 'function_call_output');
+  const callIds = new Set(tail.filter(i => i.type === 'function_call').map(i => i.call_id));
+  for (const item of tail) if (item.type === 'function_call_output') assert.ok(callIds.has(item.call_id));
+});
+
+test('Anthropic tool_use/tool_result history compacts and keeps pairs intact', async () => {
+  const hook = setup(async () => good());
+  const messages = [{ role: 'user', content: 'task' }];
+  for (let i = 1; i <= 50; i++) {
+    messages.push({ role: 'assistant', content: [{ type: 'tool_use', id: `t${i}`, name: 'read', input: { path: `f${i}` } }] });
+    messages.push({ role: 'user', content: [{ type: 'tool_result', tool_use_id: `t${i}`, content: `result ${i}` }] });
+  }
+  messages.push({ role: 'user', content: 'continue' });
+  const out = await hook(
+    { model: 'allowed', max_tokens: 4096, system: 'sys', messages },
+    context({ protocol: 'anthropic', path: '/v1/messages' }));
+  assert.ok(out);
+  assert.equal(out.system, 'sys');
+  const first = out.messages[0];
+  assert.equal(first.role, 'user');
+  assert.match(JSON.stringify(first.content), /Decisions and current task/);
+  const useIds = new Set(out.messages.flatMap(m => Array.isArray(m.content)
+    ? m.content.filter(b => b.type === 'tool_use').map(b => b.id) : []));
+  for (const m of out.messages) {
+    if (!Array.isArray(m.content)) continue;
+    for (const b of m.content) if (b.type === 'tool_result') assert.ok(useIds.has(b.tool_use_id));
+  }
 });

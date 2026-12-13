@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { isIP } from 'node:net';
 import { dirname, isAbsolute, join } from 'node:path';
 
-const POLICY = 'plain-text-history-v3-three-protocols';
+const POLICY = 'history-v4-three-protocols-tools';
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const bytes = value => Buffer.byteLength(value, 'utf8');
 const matchModel = (pattern, model) => typeof pattern === 'string' && typeof model === 'string'
@@ -134,12 +134,15 @@ function config(options, env, detectProviderIds = () => []) {
   if (!agents || !excludeAgents) return;
   const threshold = options.maxAssistantMessages ?? 95;
   const retain = options.retainAssistantMessages ?? 12;
+  const maxUnits = options.maxUnits ?? 85;
+  const retainUnits = options.retainUnits ?? 24;
   if (!Number.isInteger(threshold) || threshold < 2 || threshold > 96 || !Number.isInteger(retain) || retain < 1 || retain >= threshold) return;
+  if (!Number.isInteger(maxUnits) || maxUnits < 2 || maxUnits > 96 || !Number.isInteger(retainUnits) || retainUnits < 1 || retainUnits >= maxUnits) return;
   const basePath = url.pathname.replace(/\/+$/, '');
   const suffix = summaryProtocol === 'responses' ? '/responses'
     : summaryProtocol === 'anthropic' ? '/messages' : '/chat/completions';
   const endpoint = url.href.replace(/\/+$/, '') + (basePath.endsWith('/v1') ? suffix : `/v1${suffix}`);
-  return { models, detectedProviderIds, summaryModel, apiKeyEnv, apiKey, endpoint, summaryProtocol, magpieGateway, agents, excludeAgents, threshold, retain };
+  return { models, detectedProviderIds, summaryModel, apiKeyEnv, apiKey, endpoint, summaryProtocol, magpieGateway, agents, excludeAgents, threshold, retain, maxUnits, retainUnits };
 }
 
 const PROTOCOLS = {
@@ -152,17 +155,95 @@ const normalizeProtocol = value => ({ chat: 'chat', 'chat-completions': 'chat',
 
 function plainTextContent(content, protocol) {
   if (typeof content === 'string') return content;
-  if (!Array.isArray(content) || !content.length) return undefined;
+  if (content === null || content === undefined) return '';
+  if (!Array.isArray(content)) return undefined;
   const allowed = protocol === 'responses'
     ? new Set(['input_text', 'output_text', 'text']) : new Set(['text']);
   let text = '';
   for (const block of content) {
     if (!block || typeof block !== 'object' || Array.isArray(block)
-      || !allowed.has(block.type) || typeof block.text !== 'string'
-      || Object.keys(block).some(key => !['type', 'text', 'cache_control', 'annotations'].includes(key))) return undefined;
+      || !allowed.has(block.type) || typeof block.text !== 'string') return undefined;
     text += block.text;
   }
   return text;
+}
+
+const clip = (text, limit = 2000) => text.length > limit
+  ? `${text.slice(0, limit)}…[truncated ${text.length - limit} chars]` : text;
+const jsonText = value => {
+  try { return clip(typeof value === 'string' ? value : JSON.stringify(value) ?? ''); }
+  catch { return ''; }
+};
+
+// Normalize one history entry to {role, content, kind, units, assistant}.
+// kind: head | user | assistant | tool_call | tool_result | opaque
+// (reasoning/thinking, droppable in the summarized prefix only).
+// Returns undefined for shapes we must not touch (multimodal, unknown).
+function parseEntry(m, protocol) {
+  if (!m || typeof m !== 'object' || Array.isArray(m)) return undefined;
+  if (protocol === 'responses' && m.type && m.type !== 'message') {
+    if (m.type === 'function_call' || m.type === 'custom_tool_call') {
+      return { role: 'assistant', kind: 'tool_call', units: 1, assistant: false,
+        content: `[tool call ${m.name ?? 'tool'}] ${jsonText(m.arguments ?? m.input ?? '')}` };
+    }
+    if (m.type === 'function_call_output' || m.type === 'custom_tool_call_output') {
+      const out = typeof m.output === 'string' ? m.output : plainTextContent(m.output, protocol);
+      if (out === undefined) return undefined;
+      return { role: 'tool', kind: 'tool_result', units: 1, assistant: false,
+        content: `[tool result] ${clip(out)}` };
+    }
+    if (m.type === 'reasoning') {
+      return { role: 'assistant', kind: 'opaque', units: 1, assistant: false, content: '[reasoning omitted]' };
+    }
+    return undefined;
+  }
+  if (protocol === 'anthropic' && Array.isArray(m.content)) {
+    if (m.role !== 'user' && m.role !== 'assistant') return undefined;
+    const parts = []; let kind = m.role, units = m.role === 'assistant' ? 1 : 0;
+    for (const block of m.content) {
+      if (!block || typeof block !== 'object') return undefined;
+      if (block.type === 'text' && typeof block.text === 'string') parts.push(block.text);
+      else if (block.type === 'tool_use' && m.role === 'assistant') {
+        kind = 'tool_call'; parts.push(`[tool call ${block.name ?? 'tool'}] ${jsonText(block.input ?? {})}`);
+      } else if (block.type === 'tool_result' && m.role === 'user') {
+        kind = 'tool_result'; units += 1;
+        const out = typeof block.content === 'string' ? block.content
+          : plainTextContent(block.content, protocol);
+        if (out === undefined) return undefined;
+        parts.push(`[tool result${block.is_error ? ' error' : ''}] ${clip(out)}`);
+      } else if (block.type === 'thinking' || block.type === 'redacted_thinking') {
+        parts.push('[thinking omitted]');
+      } else return undefined;
+    }
+    return { role: m.role, kind, units, assistant: m.role === 'assistant', content: parts.join('\n') };
+  }
+  // Chat Completions, Responses messages, Anthropic string content.
+  if (m.role === 'tool' || m.role === 'function') {
+    if (protocol !== 'chat') return undefined;
+    const content = plainTextContent(m.content, protocol);
+    if (content === undefined) return undefined;
+    return { role: 'tool', kind: 'tool_result', units: 1, assistant: false,
+      content: `[tool result] ${clip(content)}` };
+  }
+  if (!['system', 'developer', 'user', 'assistant'].includes(m.role)) return undefined;
+  if (protocol !== 'chat' && (m.role === 'system' || m.role === 'developer')
+    && !(protocol === 'responses')) return undefined;
+  const content = plainTextContent(m.content, protocol);
+  if (content === undefined) return undefined;
+  let kind = m.role, text = content;
+  const calls = m.tool_calls ?? (m.function_call ? [m.function_call] : undefined);
+  if (calls !== undefined) {
+    if (protocol !== 'chat' || m.role !== 'assistant' || !Array.isArray(calls)) return undefined;
+    kind = 'tool_call';
+    text = [content, ...calls.map(call => {
+      const fn = call?.function ?? call;
+      return `[tool call ${fn?.name ?? 'tool'}] ${jsonText(fn?.arguments ?? '')}`;
+    })].filter(Boolean).join('\n');
+  }
+  if (Object.keys(m).some(k => !['role', 'content', 'type', 'tool_calls', 'function_call',
+    'tool_call_id', 'id', 'status'].includes(k))) return undefined;
+  return { role: m.role, kind, units: m.role === 'assistant' ? 1 : 0,
+    assistant: m.role === 'assistant', content: text };
 }
 
 function inspect(body, ctx, cfg) {
@@ -176,26 +257,34 @@ function inspect(body, ctx, cfg) {
   if (['previous_response_id', 'conversation'].some(k => k in body)) return;
   if (protocol !== 'responses' && 'input' in body) return;
   let head = 0, started = false;
-  const assistants = [], history = [];
+  const history = [];
   for (let i = 0; i < sourceMessages.length; i++) {
-    const m = sourceMessages[i];
-    if (!m || typeof m !== 'object' || Array.isArray(m)
-      || Object.keys(m).some(k => k !== 'role' && k !== 'content')) return;
-    const content = plainTextContent(m.content, protocol);
-    if (content === undefined) return;
-    if (protocol === 'chat' && (m.role === 'system' || m.role === 'developer')) {
-      if (started) return;
-      head++;
-    } else if (m.role === 'user' || m.role === 'assistant') {
-      started = true;
-      if (m.role === 'assistant') assistants.push(i);
-    } else return;
-    history.push({ role: m.role, content });
+    const entry = parseEntry(sourceMessages[i], protocol);
+    if (!entry) return;
+    if ((entry.role === 'system' || entry.role === 'developer') && entry.kind !== 'tool_result') {
+      if (started || protocol === 'anthropic') return;
+      entry.kind = 'head'; head++;
+    } else started = true;
+    history.push(entry);
   }
-  if (assistants.length < cfg.threshold) return;
-  const cut = assistants[assistants.length - cfg.retain]
-    - (history[assistants[assistants.length - cfg.retain] - 1]?.role === 'user' ? 1 : 0);
-  return { protocol, sourceMessages, history, head, assistants, cut };
+  const assistants = history.filter(e => e.assistant).length;
+  const units = history.reduce((sum, e) => sum + e.units, 0);
+  if (assistants < cfg.threshold && units < cfg.maxUnits) return;
+  // Smallest cut whose retained tail fits the retain budget and does not
+  // split a tool pair: retained must not start with a tool result, and the
+  // entry before the cut must not be a tool call awaiting its result.
+  let cut = -1;
+  for (let i = head + 1; i < history.length; i++) {
+    const tail = history.slice(i);
+    if (tail.filter(e => e.assistant).length > cfg.retain) continue;
+    if (tail.reduce((sum, e) => sum + e.units, 0) > cfg.retainUnits) continue;
+    if (tail[0].kind === 'tool_result') continue;
+    if (history[i - 1].kind === 'tool_call' && tail[0].kind !== 'user') continue;
+    if (history[i - 1].kind === 'tool_call') continue;
+    cut = i; break;
+  }
+  if (cut < 0) return;
+  return { protocol, sourceMessages, history, head, assistants, units, cut };
 }
 
 function rewriteBody(body, plan, summary, cut) {
@@ -292,7 +381,7 @@ export function createHook({ fetch: transport = globalThis.fetch, env = process.
       if (cfg.agents.length && !cfg.agents.some(pattern => agentNames.some(name => matchModel(pattern, name)))) return;
       const plan = inspect(body, ctx, cfg); if (!plan) return;
       const { sourceMessages: messages, history, protocol } = plan;
-      const scopeData = [POLICY, ctx.session, ctx.agent, ctx.caller, ctx.key?.id, ctx.model, cfg.endpoint, cfg.summaryModel, cfg.apiKeyEnv, digest(cfg.apiKey), cfg.threshold, cfg.retain, protocol];
+      const scopeData = [POLICY, ctx.session, ctx.agent, ctx.caller, ctx.key?.id, ctx.model, cfg.endpoint, cfg.summaryModel, cfg.apiKeyEnv, digest(cfg.apiKey), cfg.threshold, cfg.retain, cfg.maxUnits, cfg.retainUnits, protocol];
       const hasSession = typeof ctx.session === 'string' && ctx.session.length > 0;
       const scope = hasSession ? digest(scopeData) : undefined;
       let previous;
@@ -301,13 +390,15 @@ export function createHook({ fetch: transport = globalThis.fetch, env = process.
         if (scope && entry.scope === scope && entry.cut <= plan.cut && entry.cut > (previous?.cut ?? 0) && digest(messages.slice(0, entry.cut)) === entry.sourceDigest) previous = entry;
       }
       const rewrite = (summary, cut) => rewriteBody(body, plan, summary, cut);
-      if (previous && history.slice(previous.cut).filter(m => m.role === 'assistant').length < cfg.threshold) {
+      if (previous && history.slice(previous.cut).filter(m => m.assistant).length < cfg.threshold
+        && history.slice(previous.cut).reduce((sum, m) => sum + m.units, 0) < cfg.maxUnits) {
         touch(previous.key, previous);
         return rewrite(previous.summary, previous.cut);
       }
       if (plan.cut <= plan.head) return;
       const source = previous ? [{ role: 'user', content: `${SUMMARY_LABEL}\n${previous.summary}` }, ...history.slice(previous.cut, plan.cut)] : history.slice(plan.head, plan.cut);
-      if (source.filter(m => m.role === 'assistant').length > 96) return;
+      if (source.filter(m => m.assistant).length > 96
+        || source.reduce((sum, m) => sum + (m.units ?? 0), 0) > 240) return;
       const text = JSON.stringify(source);
       if (bytes(text) > 262144) return;
       const sourceDigest = digest(messages.slice(0, plan.cut));

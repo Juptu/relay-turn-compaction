@@ -22,7 +22,7 @@ GitHub 仓库的 `magpie-plugin` topic 只是**非官方 GitHub 插件发现**�
 | 入口 | 安装对象 | 压缩发生在哪里 | 历史是否持久化 |
 | --- | --- | --- | --- |
 | **DSH 原生插件** | [dsh 子包](dsh/package.json)，`@juppt/dsh-turn-compaction` | DSH 官方 compaction 引擎，在会话可见历史达到阈值前处理 | 摘要写入 DSH 会话事件/压缩记录；保留原始日志及工具配对 |
-| **Magpie 请求 Hook** | [根包](package.json)，`xingchi-turn-compaction` | 改写发给上游的、符合条件的 Chat Completions / Responses / Anthropic Messages 纯文本请求；摘要协议同样三选一（直连或经本机喜鹊网关） | **不写回客户端历史**；只使用会话隔离的有界内存 TTL 缓存，重启丢失 |
+| **Magpie 请求 Hook** | [根包](package.json)，`xingchi-turn-compaction` | 改写发给上游的、符合条件的 Chat Completions / Responses / Anthropic Messages 请求（含工具调用历史）；摘要协议同样三选一（直连或经本机喜鹊网关） | **不写回客户端历史**；只使用会话隔离的有界内存 TTL 缓存，重启丢失 |
 
 两者都通过模型生成摘要，**有损、增加调用费用，也可能失败**。缩短请求历史不等于改变账号额度或解除服务端限制，尤其**不保证解决星驰按服务端状态累计计数的轮数上限**。
 
@@ -47,7 +47,7 @@ GitHub 仓库的 `magpie-plugin` topic 只是**非官方 GitHub 插件发现**�
 
 详见 [DSH 子包说明](dsh/README.md)、[策略实现](dsh/policy.mjs) 和 [Cordis 配置](dsh/cordis.patch.yml)。
 
-## 2. Magpie：完整、纯文本 Chat / Responses / Anthropic Messages 历史
+## 2. Magpie：完整 Chat / Responses / Anthropic Messages 历史（含工具调用）
 
 ### 安装与发现
 
@@ -112,7 +112,7 @@ GitHub 仓库的 `magpie-plugin` topic 是非官方发现方式，不代表 Magp
 
 ### 首版支持范围：宁可透传，不猜结构
 
-处理三种协议的完整、纯文本历史，入口与摘要协议可任意组合：
+处理三种协议的完整历史（纯文本与工具调用均可），入口与摘要协议可任意组合。按请求单元计数：assistant 消息 + 工具调用/结果达到 `maxUnits`（默认 85）或回复达到 95 时触发，保留最近 12 次回复且 ≤24 单元，切割点不拆工具配对：
 - **OpenAI Chat Completions**（`POST /v1/chat/completions`）：`messages` 中开头连续的 `system`/`developer` 后接 `user`/`assistant`；`content` 可为字符串或纯文本块数组。
 - **OpenAI Responses**（`POST /v1/responses`）：无状态 `input` 消息数组，`content` 可为字符串或 `input_text`/`output_text` 文本块。
 - **Anthropic Messages**（`POST /v1/messages`）：`messages` 中 `user`/`assistant` 交替，`content` 可为字符串或 `text` 块；顶层 `system` 原样保留，摘要合并进保留段首条 user 消息以维持角色交替。
@@ -120,16 +120,16 @@ GitHub 仓库的 `magpie-plugin` topic 是非官方发现方式，不代表 Magp
 
 存在以下任意情况时，**整个请求原样透传，不部分裁剪、不发起摘要**：
 
-- 历史消息中有 `tool_calls`、`function_call` 等工具/函数调用结构；`tool`/`function` 角色消息也不支持。请求顶层的 `tools`/`tool_choice` 声明不是工具调用历史，可以保留并原样传给上游；插件不改写这些声明。
+- 未知工具结构（如 Responses 的 `web_search_call` 等非 function/custom 工具条目）。Chat 的 `tool_calls`/`tool` 角色、Responses 的 `function_call`/`function_call_output`（含 custom 工具与 reasoning 条目）、Anthropic 的 `tool_use`/`tool_result`/`thinking` 块均可处理；工具参数与结果进摘要时单条截断至 2000 字符。请求顶层的 `tools`/`tool_choice` 声明原样保留。
 - 多模态内容块（图片、音频、文件等非文本块），或消息上 `role`/`content` 之外的未知字段。纯文本块数组可处理。
 - 有状态引用 `previous_response_id`、`conversation`、对象/增量输入及其他未知字段；协议与路径不匹配、非 Chat/Responses/Anthropic 协议（如 Gemini），或未知/不完整结构。
 - 配置不足、模型不在白名单、输入过大，或不能安全识别压缩范围。
 
-不要靠删除工具字段强行绕过检查。编程代理应优先使用 DSH 入口。
+不要靠删除工具字段强行绕过检查。DSH 客户端默认被 Hook 跳过（走 DSH 原生压缩），Codex/Pi/Claude 等其他接入喜鹊的客户端由 Hook 覆盖其编程会话。
 
 ### 缓存、失败与隐私
 
-- 默认 95/12：首次摘要较旧的 83 次回复，保留最近 12 次及必要上下文；连续请求可复用相同历史前缀摘要，尾部仍可能保留超过 12 次回复，直到尾部再次达到阈值才滚动摘要，避免每轮付费。
+- 默认 85 单元/95 回复触发、保留 12 次回复（≤24 单元）：首次摘要较旧历史，保留最近尾部及必要上下文；连续请求可复用相同历史前缀摘要，尾部仍可能保留超过 12 次回复，直到尾部再次达到阈值才滚动摘要，避免每轮付费。
 - 仅在存在非空 `ctx.session` 时，按会话及调用身份、模型、摘要配置和历史前缀隔离缓存；**最多 32 条、TTL 30 分钟，纯内存，不落盘**。没有 session 时不跨请求复用；重启或过期后可能再次收费。缓存不能替代持久化会话历史。
 - 额外限制包括最多 8 个进行中摘要、摘要输入不超过 256 KiB 且不超过 96 次旧 assistant 回复；冷启动已超出可处理范围的历史直接透传，不保证修复任意超长旧会话。
 - 超时、取消、网络/服务失败、错误或不完整摘要均 **fail-open**：继续使用原请求，不擅自丢弃内容；因此上游原本会拒绝的请求仍可能失败。

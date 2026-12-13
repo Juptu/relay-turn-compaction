@@ -2,9 +2,10 @@
 
 ## 0.2.3 / DSH 0.1.6 — 用户自选模型与中转站级限制
 
-- 明确轮数上限属于中转站账号/路由而非具体模型：DSH 默认路由改为星驰、OmniAi 的 provider/模型前缀（`magpie/imported-3/*`、`magpie/xingchiapi/*`、`magpie/omniai/*`、`xing/*`、`xingchiapi/*`、`omniai/*`），覆盖 `gpt-6.3-astra` 及后续模型，不再写死 `gpt-6.1-sol`。
-- DSH 新增用户可配置的 `providers` / `models` 通配模式（默认 `gpt-*`、`*/gpt-*`），并在配置 schema 中提供阈值默认值；`routes` 的 provider/model 也支持任意位置 `*` 通配。
-- Magpie Hook 的 `models` 改为用户自选通配模式（精确 ID、`imported-3/*`、`*/gpt-*` 等）；网关模式仍要求模式以所选 gateway provider 前缀开头。
+- 明确轮数上限属于中转站账号/路由而非具体模型，也不再写死 `gpt-6.1-sol`；覆盖 `gpt-6.3-astra` 及后续模型。
+- 喜鹊供应商 ID 每位用户不同且可手动更改：DSH 与 Magpie Hook 改为按 `relayUrls`（默认星驰 `https://api.xingchiapi.com`、OmniAi `https://sub.omniai.cc`）从 `~/.config/magpie/providers.json` 的供应商 endpoint URL 实时解析当前 ID（含改名前的旧 ID）。每次请求前检查文件签名并监听更新，添加、删除、手动改 ID 后下一次请求生效、无需重启；只提取 ID/URL，不保存或记录文件中的 API Key。`magpieProvidersPath` 可指定便携版等非默认路径，`autoDetectMagpieProviders: false` 可关闭。
+- DSH 新增用户可配置的 `providers` / `models` 通配模式，并在配置 schema 中提供阈值默认值；`routes` 的 provider/model 也支持任意位置 `*` 通配。
+- Magpie Hook 的 `models` 改为可选的用户自选通配模式；网关模式要求摘要模型属于按 URL 解析出的供应商 ID 或显式 `gatewayProvider`。
 - DSH 插件名称与中英文说明改为通用“中转站轮数压缩”，不再绑定星驰或单一模型。
 
 ## 0.2.2 — 通用中转站定位与单元计数

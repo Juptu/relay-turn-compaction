@@ -208,3 +208,51 @@ test('Magpie model selection accepts user wildcard patterns', async () => {
   })), undefined);
   assert.equal(calls, 1);
 });
+
+test('Magpie hook resolves user-specific provider ids from relay URLs', async () => {
+  let calls = 0;
+  const hook = createHook({
+    env: { TEST_SUMMARY_KEY: 'fake-secret' },
+    fetch: async () => { calls++; return good(); },
+    detectProviderIds: options => options.relayUrls?.includes('https://sub.omniai.cc')
+      ? ['imported-7', 'my-omni'] : [],
+  });
+  const request = body(); request.model = 'my-omni/gpt-6.3-astra';
+  const out = await hook(request, context({
+    model: 'my-omni/gpt-6.3-astra',
+    options: { ...options, models: [], relayUrls: ['https://api.xingchiapi.com', 'https://sub.omniai.cc'] },
+  }));
+  assert.ok(out); assert.equal(calls, 1);
+  request.model = 'someone-else/gpt-6.3-astra';
+  assert.equal(await hook(request, context({
+    model: 'someone-else/gpt-6.3-astra',
+    options: { ...options, models: [], relayUrls: ['https://sub.omniai.cc'] },
+  })), undefined);
+  assert.equal(calls, 1);
+});
+
+test('provider add, manual id rename and delete are picked up without restart', async () => {
+  const { createMagpieProviderDetector } = await import('../hooks.mjs');
+  const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = await mkdtemp(join(tmpdir(), 'magpie-providers-'));
+  const path = join(dir, 'providers.json');
+  const options = { relayUrls: ['https://api.xingchiapi.com', 'https://sub.omniai.cc'], magpieProvidersPath: path };
+  const detect = createMagpieProviderDetector({});
+  try {
+    await writeFile(path, JSON.stringify({ providers: [
+      { id: 'imported-7', chat: 'https://api.xingchiapi.com/v1', key: 'x' },
+    ] }));
+    assert.deepEqual(detect(options), ['imported-7']);
+    // Add OmniAi and manually rename the Xingchi id (old id kept in `was`).
+    await writeFile(path, JSON.stringify({ providers: [
+      { id: 'my-xingchi', was: ['imported-7'], chat: 'https://api.xingchiapi.com/v1', key: 'x' },
+      { id: 'omni-custom', responses: 'https://sub.omniai.cc/v1', key: 'y' },
+    ] }));
+    assert.deepEqual(detect(options), ['my-xingchi', 'imported-7', 'omni-custom']);
+    // Delete both providers.
+    await writeFile(path, JSON.stringify({ providers: [] }));
+    assert.deepEqual(detect(options), []);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});

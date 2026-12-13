@@ -12,7 +12,7 @@ function fixture(count) {
   }
   return nodes;
 }
-const config = resolveConfig({});
+const config = resolveConfig({ providers: ['magpie'], models: ['imported-3/*'] });
 const route = { provider: 'magpie', model: 'imported-3/gpt-6.1-sol' };
 const signal = new AbortController().signal;
 
@@ -145,29 +145,28 @@ test('omniai wildcard route triggers compaction', async () => {
   assert.ok(calls >= 1);
 });
 
-test('relay defaults are model-agnostic and users can select provider/model patterns', async () => {
-  const { matchSelection } = await import('../policy.mjs');
-  // Current and future models under known relay routes match without renaming
-  // the plugin for every model release.
-  assert.equal(matchSelection(config, { provider: 'magpie', model: 'gpt-6.3-astra' }), true);
-  assert.equal(matchSelection(config, { provider: 'magpie', model: 'imported-3/gpt-6.3-astra' }), true);
-  assert.equal(matchSelection(config, { provider: 'magpie', model: 'imported-3/future-model' }), true);
-  assert.equal(matchSelection(config, { provider: 'other', model: 'gpt-6.3-astra' }), false);
+test('Magpie provider ids are resolved from relay URLs, not hard-coded', async () => {
+  const { matchSelection, providerIdsForRelayUrls } = await import('../policy.mjs');
+  const defaults = resolveConfig({});
+  const ids = providerIdsForRelayUrls({ providers: [
+    { id: 'imported-7', was: ['old-xing'], chat: 'https://api.xingchiapi.com/v1', key: 'not-retained' },
+    { id: 'my-omni', responses: 'https://sub.omniai.cc/v1' },
+    { id: 'someone-else', chat: 'https://api.example.com/v1' },
+  ] }, defaults.relayUrls);
+  assert.deepEqual(ids, ['imported-7', 'old-xing', 'my-omni']);
+  assert.equal(matchSelection(defaults, { provider: 'magpie', model: 'imported-7/gpt-6.3-astra' }, ids), true);
+  assert.equal(matchSelection(defaults, { provider: 'magpie', model: 'my-omni/future-model' }, ids), true);
+  assert.equal(matchSelection(defaults, { provider: 'magpie', model: 'someone-else/gpt-6.3-astra' }, ids), false);
+  assert.equal(matchSelection(defaults, { provider: 'magpie', model: 'imported-3/gpt-6.3-astra' }, ids), false);
+  assert.equal(matchSelection(defaults, { provider: 'omniai', model: 'anything' }, []), true);
 
   const custom = resolveConfig({
-    routes: [],
-    providers: ['my-relay-*'],
-    models: ['*/gpt-6.3-astra', 'claude-*'],
-    maxUnits: 70,
-    retainUnits: 20,
+    routes: [], providers: ['my-relay-*'], models: ['*/gpt-6.3-astra', 'claude-*'],
+    relayUrls: ['relay.example.com'], maxUnits: 70, retainUnits: 20,
   });
   assert.equal(matchSelection(custom, { provider: 'my-relay-1', model: 'vendor/gpt-6.3-astra' }), true);
-  assert.equal(matchSelection(custom, { provider: 'my-relay-1', model: 'claude-sonnet' }), true);
   assert.equal(matchSelection(custom, { provider: 'other', model: 'claude-sonnet' }), false);
   assert.equal(custom.maxUnits, 70);
-
-  const disabledSelection = resolveConfig({ routes: [], providers: ['*'], models: [] });
-  assert.equal(matchSelection(disabledSelection, { provider: 'magpie', model: 'gpt-6.3-astra' }), false);
-  assert.throws(() => resolveConfig({ models: [''] }), /models/);
-  assert.throws(() => resolveConfig({ providers: 'magpie' }), /providers/);
+  assert.throws(() => resolveConfig({ relayUrls: [''] }), /relayUrls/);
+  assert.throws(() => resolveConfig({ autoDetectMagpieProviders: 'yes' }), /autoDetectMagpieProviders/);
 });

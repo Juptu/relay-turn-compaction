@@ -30,7 +30,7 @@ ctx.provide('sessions', { flush: async () => {} });
 const projection = ctx.plugin(SessionProjectionRegistry);
 const meter = ctx.plugin(TokenMeter);
 const backend = guardCtx.plugin(BasicCompactionEngine, { auto: false, maxTokens: 16384 });
-const guard = guardCtx.plugin(plugin, { maxAssistantMessages: 95, retainAssistantMessages: 12 });
+const guard = guardCtx.plugin(plugin, { maxAssistantMessages: 95, retainAssistantMessages: 12, autoDetectMagpieProviders: false, providers: ['magpie'], models: ['imported-3/*'] });
 try {
   await projection; await meter; await backend; await guard;
   for (const fiber of [projection, meter, backend, guard]) {

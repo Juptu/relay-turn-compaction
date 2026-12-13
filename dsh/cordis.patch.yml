@@ -19,17 +19,18 @@
             retainAssistantMessages: 12
             maxUnits: 85
             retainUnits: 24
-            # Optional user-selected provider/model patterns ('*' is a wildcard).
-            # Example: providers: [magpie], models: ['*/gpt-6.3-astra']
-            providers: [magpie, xing, xingchiapi, omniai]
-            models: ['gpt-*', '*/gpt-*']
+            # Magpie provider ids are user-specific. Resolve the ids whose
+            # endpoint URL in ~/.config/magpie/providers.json belongs to a
+            # relay below; do not hard-code imported-3 or another user's id.
+            relayUrls:
+              - https://api.xingchiapi.com
+              - https://sub.omniai.cc
+            autoDetectMagpieProviders: true
+            magpieProvidersPath: ''
+            # Optional user-selected provider/model patterns ('*' wildcard).
+            providers: []
+            models: []
             routes:
-              - provider: magpie
-                model: imported-3/*
-              - provider: magpie
-                model: xingchiapi/*
-              - provider: magpie
-                model: omniai/*
               - provider: xing
                 model: '*'
               - provider: xingchiapi

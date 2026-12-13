@@ -1,12 +1,17 @@
 // The turn cap belongs to the relay account/route, not to one model name.
-// Defaults therefore identify known relay routes/prefixes and accept every
-// model under them; users can add their own provider/model patterns below.
-const DEFAULT_PROVIDERS = ['magpie', 'xing', 'xingchiapi', 'omniai'];
-const DEFAULT_MODELS = ['gpt-*', '*/gpt-*'];
+// A Magpie provider id is user-specific (imported-3, imported-7, a custom
+// name, ...), so it must not be hard-coded. The host reads Magpie's provider
+// list and resolves the ids whose endpoint URL belongs to a known relay;
+// only those ids (and their previous ids) are matched. Direct DSH providers
+// named after a relay remain as a fallback, and users can still add their
+// own provider/model patterns or exact routes.
+export const DEFAULT_RELAY_URLS = [
+  'https://api.xingchiapi.com',
+  'https://sub.omniai.cc',
+];
+const DEFAULT_PROVIDERS = [];
+const DEFAULT_MODELS = [];
 const DEFAULT_ROUTES = [
-  { provider: 'magpie', model: 'imported-3/*' },
-  { provider: 'magpie', model: 'xingchiapi/*' },
-  { provider: 'magpie', model: 'omniai/*' },
   { provider: 'xing', model: '*' },
   { provider: 'xingchiapi', model: '*' },
   { provider: 'omniai', model: '*' },
@@ -31,8 +36,60 @@ export function matchRoute(routes, route) {
     && matchPattern(r.model, route.model));
 }
 
-export function matchSelection(config, route) {
+const normalizeHost = host => String(host ?? '').trim().toLowerCase()
+  .replace(/^\[|\]$/g, '').replace(/\.$/, '').replace(/^www\./, '');
+
+export function hostOf(value) {
+  if (typeof value !== 'string' || !value.trim()) return '';
+  const raw = value.trim();
+  try { return normalizeHost(new URL(raw).hostname); } catch { /* bare host below */ }
+  try { return normalizeHost(new URL(`https://${raw}`).hostname); } catch { return ''; }
+}
+
+const hostMatches = (host, relayHost) => Boolean(host && relayHost)
+  && (host === relayHost || host.endsWith(`.${relayHost}`) || relayHost.endsWith(`.${host}`));
+
+// Magpie stores each provider as { id, was?, chat?, responses?, anthropic?,
+// gemini?, website?, keysUrl?, ... } in providers.json. Extract only the ids
+// whose URLs belong to a configured relay; never retain keys or other fields.
+const PROVIDER_URL_FIELDS = [
+  'chat', 'responses', 'anthropic', 'gemini', 'decide',
+  'website', 'keysUrl', 'modelsURL', 'mediaURL', 'balanceURL',
+];
+export function providerIdsForRelayUrls(data, relayUrls = DEFAULT_RELAY_URLS) {
+  const relayHosts = [...new Set((relayUrls ?? []).map(hostOf).filter(Boolean))];
+  const providers = Array.isArray(data) ? data : data?.providers;
+  if (!relayHosts.length || !Array.isArray(providers)) return [];
+  const ids = [];
+  for (const provider of providers) {
+    if (!provider || typeof provider !== 'object') continue;
+    const urls = PROVIDER_URL_FIELDS.map(field => provider[field])
+      .concat(Array.isArray(provider.addresses) ? provider.addresses : []);
+    if (!urls.some(url => relayHosts.some(relayHost => hostMatches(hostOf(url), relayHost)))) continue;
+    for (const id of [provider.id, ...(Array.isArray(provider.was) ? provider.was : [])]) {
+      if (typeof id === 'string' && id.trim() && !/[\s/]/.test(id.trim()) && !ids.includes(id.trim())) {
+        ids.push(id.trim());
+      }
+    }
+  }
+  return ids;
+}
+
+export function matchDetectedProvider(route, detectedIds = []) {
+  if (!route || !Array.isArray(detectedIds) || !detectedIds.length) return false;
+  const ids = new Set(detectedIds.map(id => String(id).toLowerCase()));
+  if (ids.has(String(route.provider ?? '').toLowerCase())) return true;
+  // Through Magpie the DSH route is provider=magpie and
+  // model=<magpie-provider-id>/<model>; some hosts spell it
+  // magpie/<magpie-provider-id>/<model> in the model field instead.
+  const parts = String(route.model ?? '').split('/').filter(Boolean);
+  const providerId = parts[0]?.toLowerCase() === 'magpie' ? parts[1] : parts[0];
+  return Boolean(providerId && parts.length > 1 && ids.has(providerId.toLowerCase()));
+}
+
+export function matchSelection(config, route, detectedIds = []) {
   if (!route) return false;
+  if (matchDetectedProvider(route, detectedIds)) return true;
   if (matchRoute(config.routes, route)) return true;
   // Optional user-selected models: both lists must be non-empty, so adding a
   // model pattern never silently enables compaction for every provider.
@@ -43,7 +100,7 @@ export function matchSelection(config, route) {
 
 export function resolveConfig(input = {}) {
   for (const key of Object.keys(input)) {
-    if (!['maxAssistantMessages', 'retainAssistantMessages', 'maxUnits', 'retainUnits', 'routes', 'providers', 'models'].includes(key)) throw new TypeError(`unknown configuration field: ${key}`);
+    if (!['maxAssistantMessages', 'retainAssistantMessages', 'maxUnits', 'retainUnits', 'routes', 'providers', 'models', 'relayUrls', 'autoDetectMagpieProviders', 'magpieProvidersPath'].includes(key)) throw new TypeError(`unknown configuration field: ${key}`);
   }
   const maxAssistantMessages = input.maxAssistantMessages ?? 95;
   const retainAssistantMessages = input.retainAssistantMessages ?? 12;
@@ -63,11 +120,20 @@ export function resolveConfig(input = {}) {
     }
     return list.map(item => item.trim());
   };
+  const relayUrls = patterns(input.relayUrls, 'relayUrls', DEFAULT_RELAY_URLS);
+  if (relayUrls.some(url => !hostOf(url))) throw new TypeError('relayUrls must contain valid URLs or host names');
+  const autoDetectMagpieProviders = input.autoDetectMagpieProviders ?? true;
+  if (typeof autoDetectMagpieProviders !== 'boolean') throw new TypeError('autoDetectMagpieProviders must be a boolean');
+  const magpieProvidersPath = input.magpieProvidersPath ?? '';
+  if (typeof magpieProvidersPath !== 'string') throw new TypeError('magpieProvidersPath must be a string');
   return {
     maxAssistantMessages, retainAssistantMessages, maxUnits, retainUnits,
     routes: routes.map(r => ({ provider: r.provider.trim(), model: r.model.trim() })),
     providers: patterns(input.providers, 'providers', DEFAULT_PROVIDERS),
     models: patterns(input.models, 'models', DEFAULT_MODELS),
+    relayUrls,
+    autoDetectMagpieProviders,
+    magpieProvidersPath: magpieProvidersPath.trim(),
   };
 }
 
@@ -131,7 +197,7 @@ export function createPolicy(config, deps) {
     async preStep(payload, next) {
       const { agent, modelSelection, signal } = payload;
       signal.throwIfAborted();
-      if (matchSelection(config, modelSelection)) {
+      if (matchSelection(config, modelSelection, deps.detectedProviderIds?.() ?? [])) {
         const nodes = deps.read(agent.session);
         const replies = nodes.filter(n => n.kind === 'assistant/message').length;
         if (replies >= config.maxAssistantMessages || unitCount(nodes) >= config.maxUnits) {

@@ -1,7 +1,7 @@
 {
   "name": "xingchi-turn-compaction",
   "version": "0.2.1",
-  "description": "Experimental Magpie plugin for Xingchi long-task history compaction (喜鹊星驰长任务历史压缩、百轮续接尝试；不保证解除服务端限制).",
+  "description": "Experimental Magpie/DSH plugin for relay-station long-task history compaction, adapted for Xingchi and OmniAi (中转站长任务历史压缩，适配星驰、OmniAi；百轮续接尝试，不保证解除服务端限制).",
   "type": "module",
   "license": "MIT",
   "repository": { "type": "git", "url": "https://github.com/Juptu/relay-turn-compaction.git" },
@@ -9,8 +9,8 @@
   "files": ["hooks.mjs", "dsh", "icon.svg", "README.md", "LICENSE", "CHANGELOG.md"],
   "scripts": { "test": "node --test test/*.test.mjs dsh/test/policy.test.mjs" },
   "magpie": {
-    "name": "喜鹊星驰长任务压缩",
-    "summary": { "en": "Magpie hook for Xingchi long tasks: opt-in plain-text history summaries; no guarantee of bypassing server-side turn limits.", "zh": "喜鹊星驰长任务/百轮历史压缩实验插件：针对星驰中转站压缩纯文本历史；默认关闭，不保证解除服务端限制。" },
+    "name": "中转站长任务轮数压缩",
+    "summary": { "en": "Magpie hook for relay-station long tasks (Xingchi, OmniAi): opt-in plain-text history summaries; no guarantee of bypassing server-side turn limits.", "zh": "中转站长任务/百轮历史压缩实验插件：适配星驰、OmniAi 等 Sub2API 站，压缩纯文本历史；默认关闭，不保证解除服务端限制。" },
     "icon": "https://raw.githubusercontent.com/Juptu/relay-turn-compaction/main/icon.svg",
     "hooks": "./hooks.mjs",
     "options": { "enabled": false, "models": [], "summaryBaseUrl": "", "summaryModel": "", "apiKeyEnv": "", "directSummaryEndpoint": false, "gatewayTimeoutMs": 30000, "summaryProtocol": "chat", "magpieGateway": false, "gatewayProvider": "" }

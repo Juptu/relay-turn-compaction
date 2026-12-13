@@ -168,4 +168,4 @@ ELECTRON_RUN_AS_NODE=1 "$DSH_NODE_EXECUTABLE" dsh/test/runtime.mjs
 
 ## 4. 发布状态与许可证
 
-公开实验版：Magpie 包 `xingchi-turn-compaction@0.2.2`（npm 已发布），DSH 子包 `@juppt/dsh-turn-compaction@0.1.3`。安装、启用和升级均需你主动执行；仓库不会修改你的 DSH 安装目录或现有本地插件。变更见 [CHANGELOG](CHANGELOG.md)，许可证见 [MIT License](LICENSE)。
+公开实验版：Magpie 包 `xingchi-turn-compaction@0.2.2`（npm 已发布），DSH 子包 `@juppt/dsh-turn-compaction@0.1.4`（npm 已发布）。安装、启用和升级均需你主动执行；仓库不会修改你的 DSH 安装目录或现有本地插件。变更见 [CHANGELOG](CHANGELOG.md)，许可证见 [MIT License](LICENSE)。

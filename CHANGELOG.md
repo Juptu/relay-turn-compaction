@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1 — 新图标与说明（待发布）
+
+- 换新图标（历史层叠压缩）；喜鹊说明改为先讲解决的问题（中转站轮数上限），再列支持协议。
+
 ## 0.3.0 — 统一命名 relay-turn-compaction（已发布）
 
 - npm 根包由 `xingchi-turn-compaction` 更名为 **`relay-turn-compaction`**，与 GitHub 仓库同名；喜鹊显示名改为 Relay Turn Compaction（中转站轮数压缩）。旧包停更。

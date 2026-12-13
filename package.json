@@ -1,7 +1,7 @@
 {
-  "name": "xingchi-turn-compaction",
-  "version": "0.2.4",
-  "description": "Experimental Magpie/DSH plugin for relay-station long-task history compaction, adapted for Xingchi and OmniAi (中转站长任务历史压缩，适配星驰、OmniAi；百轮续接尝试，不保证解除服务端限制).",
+  "name": "relay-turn-compaction",
+  "version": "0.3.0",
+  "description": "Relay Turn Compaction: Magpie hook + DSH plugin that compacts long conversation history for relay stations with session turn limits (Xingchi, OmniAi). Chat/Responses/Anthropic/Gemini, tool-call history included.",
   "type": "module",
   "license": "MIT",
   "repository": {
@@ -33,10 +33,10 @@
     "test": "node --test test/*.test.mjs dsh/test/policy.test.mjs"
   },
   "magpie": {
-    "name": "中转站长任务轮数压缩",
+    "name": "Relay Turn Compaction（中转站轮数压缩）",
     "summary": {
-      "en": "Magpie hook for relay-station long tasks (Xingchi, OmniAi): opt-in plain-text history summaries; no guarantee of bypassing server-side turn limits.",
-      "zh": "中转站长任务/百轮历史压缩实验插件：适配星驰、OmniAi 等 Sub2API 站，压缩纯文本历史；默认关闭，不保证解除服务端限制。"
+      "en": "Compacts long history (incl. tool calls) for relay stations with turn limits; Chat/Responses/Anthropic/Gemini. Skips DSH by default.",
+      "zh": "中转站轮数压缩：为星驰、OmniAi 等带轮数上限的中转站压缩长历史（含工具调用），四协议兼容，默认跳过 DSH。"
     },
     "icon": "https://raw.githubusercontent.com/Juptu/relay-turn-compaction/main/icon.svg",
     "hooks": "./hooks.mjs",

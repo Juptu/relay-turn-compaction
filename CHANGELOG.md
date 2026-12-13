@@ -1,6 +1,11 @@
 # Changelog
 
-## 0.2.4 / DSH 0.1.7 — 四协议兼容与工具历史（待发布）
+## 0.3.0 — 统一命名 relay-turn-compaction（待发布）
+
+- npm 根包由 `xingchi-turn-compaction` 更名为 **`relay-turn-compaction`**，与 GitHub 仓库同名；喜鹊显示名改为 Relay Turn Compaction（中转站轮数压缩）。旧包停更。
+- DSH 子包保留 `@juppt/dsh-turn-compaction`（npm 作用域规则）。
+
+## 0.2.4 / DSH 0.1.7 — 四协议兼容与工具历史（已发布）
 
 - Magpie Hook 入口新增 **Anthropic Messages**（`POST /v1/messages`）：处理 `user`/`assistant` 纯文本历史（字符串或 `text` 块），顶层 `system` 与 `tools` 原样保留，摘要合并进保留段首条 user 消息维持角色交替；`tool_use`/`tool_result` 等非文本块仍整请求透传。
 - Chat Completions 与 Responses 入口的 `content` 现也接受纯文本块数组（Responses 为 `input_text`/`output_text`）。

@@ -1,7 +1,7 @@
 # 中转站长任务轮数压缩 · 双宿主公开实验版
 
-**Magpie 包 v0.2.4（待发布）/ DSH 子包 v0.1.7（待发布）· MIT · Juptu；Magpie 市场收录 PR 待审核。** 仓库：[Juptu/relay-turn-compaction](https://github.com/Juptu/relay-turn-compaction)。这是社区实验项目，不是 xingchi·API站、DSH 或 Magpie 的官方插件、官方推荐或配额扩容工具。
-现可使用 `magpie plugin add npm:xingchi-turn-compaction` 安装。旧包 `magpie-turn-compaction@0.2.0` 保持不变；新包 `xingchi-turn-compaction@0.2.3` 已发布，0.2.4 待发布。
+**Magpie 包 `relay-turn-compaction` v0.3.0（待发布）/ DSH 子包 v0.1.7（已发布）· MIT · Juptu；Magpie 市场收录 PR 待审核。** 仓库：[Juptu/relay-turn-compaction](https://github.com/Juptu/relay-turn-compaction)。这是社区实验项目，不是 xingchi·API站、DSH 或 Magpie 的官方插件、官方推荐或配额扩容工具。
+统一命名：仓库、npm 包、喜鹊插件均为 **relay-turn-compaction**。安装：`magpie plugin add npm:relay-turn-compaction`。旧包 `xingchi-turn-compaction@0.2.4` 与 `magpie-turn-compaction@0.2.0` 不再更新。
 GitHub 仓库的 `magpie-plugin` topic 只是**非官方 GitHub 插件发现**方式，不代表已进入 Magpie 官方推荐列表。npm 发布也不自动代表官方市场收录；市场收录 PR [#2435](https://github.com/magpie-community/plugins/pull/2435) 尚待维护者审核与合并。
 
 GitHub 仓库的 `magpie-plugin` topic 只是**非官方 GitHub 插件发现**方式，不代表已进入 Magpie 官方推荐列表。npm 发布也不自动代表官方市场收录。
@@ -22,7 +22,7 @@ GitHub 仓库的 `magpie-plugin` topic 只是**非官方 GitHub 插件发现**�
 | 入口 | 安装对象 | 压缩发生在哪里 | 历史是否持久化 |
 | --- | --- | --- | --- |
 | **DSH 原生插件** | [dsh 子包](dsh/package.json)，`@juppt/dsh-turn-compaction` | DSH 官方 compaction 引擎，在会话可见历史达到阈值前处理 | 摘要写入 DSH 会话事件/压缩记录；保留原始日志及工具配对 |
-| **Magpie 请求 Hook** | [根包](package.json)，`xingchi-turn-compaction` | 改写发给上游的、符合条件的 Chat Completions / Responses / Anthropic Messages / Gemini 请求（含工具调用历史）；摘要协议同样三选一（直连或经本机喜鹊网关） | **不写回客户端历史**；只使用会话隔离的有界内存 TTL 缓存，重启丢失 |
+| **Magpie 请求 Hook** | [根包](package.json)，`relay-turn-compaction` | 改写发给上游的、符合条件的 Chat Completions / Responses / Anthropic Messages / Gemini 请求（含工具调用历史）；摘要协议同样四选一（直连或经本机喜鹊网关） | **不写回客户端历史**；只使用会话隔离的有界内存 TTL 缓存，重启丢失 |
 
 两者都通过模型生成摘要，**有损、增加调用费用，也可能失败**。缩短请求历史不等于改变账号额度或解除服务端限制，尤其**不保证解决星驰按服务端状态累计计数的轮数上限**。
 
@@ -65,7 +65,7 @@ magpie plugin add ./relay-turn-compaction
 
 Windows 请使用对应的实际本地路径。安装后按你的 Magpie 版本在插件配置中编辑 options。安装语法与最低宿主要求应以所用版本的 `magpie plugin add --help` 为准。
 
-GitHub 仓库的 `magpie-plugin` topic 是非官方发现方式，不代表 Magpie 官方推荐。安装 npm 包请运行 `magpie plugin add npm:xingchi-turn-compaction`。旧包 `magpie-turn-compaction@0.2.0` 仍可用。
+GitHub 仓库的 `magpie-plugin` topic 是非官方发现方式，不代表 Magpie 官方推荐。安装 npm 包请运行 `magpie plugin add npm:relay-turn-compaction`。
 
 ### 默认关闭；启用须显式确认外发
 
@@ -173,4 +173,4 @@ ELECTRON_RUN_AS_NODE=1 "$DSH_NODE_EXECUTABLE" dsh/test/runtime.mjs
 
 ## 4. 发布状态与许可证
 
-公开实验版：Magpie 包 `xingchi-turn-compaction@0.2.4`（待发布）与 DSH 子包 `@juppt/dsh-turn-compaction@0.1.7`（待发布）。安装、启用和升级均需你主动执行；仓库不会修改你的 DSH 安装目录或现有本地插件。变更见 [CHANGELOG](CHANGELOG.md)，许可证见 [MIT License](LICENSE)。
+公开实验版：Magpie 包 `relay-turn-compaction@0.3.0`（待发布）与 DSH 子包 `@juppt/dsh-turn-compaction@0.1.7`（已发布；DSH 包因 npm 作用域规则保留 dsh 前缀）。安装、启用和升级均需你主动执行；仓库不会修改你的 DSH 安装目录或现有本地插件。变更见 [CHANGELOG](CHANGELOG.md)，许可证见 [MIT License](LICENSE)。

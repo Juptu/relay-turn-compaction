@@ -17,4 +17,8 @@ jobs:
           registry-url: https://registry.npmjs.org
       - run: npm install -g npm@latest
       - run: npm test
-      - run: npm publish --access public --provenance
+      - name: Publish Magpie package
+        run: npm publish --access public --provenance
+      - name: Publish DSH subpackage
+        working-directory: dsh
+        run: npm publish --access public --provenance

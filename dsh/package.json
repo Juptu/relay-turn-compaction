@@ -1,6 +1,6 @@
 {
   "name": "@juppt/dsh-turn-compaction",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "license": "MIT",
   "repository": { "type": "git", "url": "https://github.com/Juptu/relay-turn-compaction.git", "directory": "dsh" },
   "description": "中转站轮数压缩（适配星驰、OmniAi）— experimental native DSH turn compaction with persisted summaries and complete tool pairs.",

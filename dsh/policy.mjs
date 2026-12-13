@@ -1,7 +1,13 @@
+// The turn cap belongs to the relay account/route, not to one model name.
+// Defaults therefore identify known relay routes/prefixes and accept every
+// model under them; users can add their own provider/model patterns below.
+const DEFAULT_PROVIDERS = ['magpie', 'xing', 'xingchiapi', 'omniai'];
+const DEFAULT_MODELS = ['gpt-*', '*/gpt-*'];
 const DEFAULT_ROUTES = [
-  { provider: 'magpie', model: 'imported-3/gpt-6.1-sol' },
+  { provider: 'magpie', model: 'imported-3/*' },
   { provider: 'magpie', model: 'xingchiapi/*' },
-  { provider: 'xing', model: 'gpt-6.1-sol' },
+  { provider: 'magpie', model: 'omniai/*' },
+  { provider: 'xing', model: '*' },
   { provider: 'xingchiapi', model: '*' },
   { provider: 'omniai', model: '*' },
 ];
@@ -12,16 +18,32 @@ const DEFAULT_ROUTES = [
 export const unitCount = nodes =>
   nodes.filter(n => n.kind === 'assistant/message' || n.kind === 'tool/result').length;
 
+export function matchPattern(pattern, value) {
+  if (typeof pattern !== 'string' || typeof value !== 'string') return false;
+  const source = pattern.trim().split('*')
+    .map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*');
+  return new RegExp(`^${source}$`, 'i').test(value.trim());
+}
+
 export function matchRoute(routes, route) {
   if (!route) return false;
-  return routes.some(r => r.provider === route.provider
-    && (r.model === '*' || r.model === route.model
-      || (r.model.endsWith('/*') && String(route.model).startsWith(r.model.slice(0, -1)))));
+  return routes.some(r => matchPattern(r.provider, route.provider)
+    && matchPattern(r.model, route.model));
+}
+
+export function matchSelection(config, route) {
+  if (!route) return false;
+  if (matchRoute(config.routes, route)) return true;
+  // Optional user-selected models: both lists must be non-empty, so adding a
+  // model pattern never silently enables compaction for every provider.
+  return config.providers.length > 0 && config.models.length > 0
+    && config.providers.some(pattern => matchPattern(pattern, route.provider))
+    && config.models.some(pattern => matchPattern(pattern, route.model));
 }
 
 export function resolveConfig(input = {}) {
   for (const key of Object.keys(input)) {
-    if (!['maxAssistantMessages', 'retainAssistantMessages', 'maxUnits', 'retainUnits', 'routes'].includes(key)) throw new TypeError(`unknown configuration field: ${key}`);
+    if (!['maxAssistantMessages', 'retainAssistantMessages', 'maxUnits', 'retainUnits', 'routes', 'providers', 'models'].includes(key)) throw new TypeError(`unknown configuration field: ${key}`);
   }
   const maxAssistantMessages = input.maxAssistantMessages ?? 95;
   const retainAssistantMessages = input.retainAssistantMessages ?? 12;
@@ -33,8 +55,20 @@ export function resolveConfig(input = {}) {
   if (retainAssistantMessages >= maxAssistantMessages) throw new TypeError('retainAssistantMessages must be below maxAssistantMessages');
   if (retainUnits >= maxUnits) throw new TypeError('retainUnits must be below maxUnits');
   const routes = input.routes ?? DEFAULT_ROUTES;
-  if (!Array.isArray(routes) || routes.some(r => !r || typeof r.provider !== 'string' || !r.provider || typeof r.model !== 'string' || !r.model)) throw new TypeError('routes must contain provider/model pairs');
-  return { maxAssistantMessages, retainAssistantMessages, maxUnits, retainUnits, routes: routes.map(r => ({ ...r })) };
+  if (!Array.isArray(routes) || routes.some(r => !r || typeof r.provider !== 'string' || !r.provider.trim() || typeof r.model !== 'string' || !r.model.trim())) throw new TypeError('routes must contain provider/model pairs');
+  const patterns = (value, field, fallback) => {
+    const list = value ?? fallback;
+    if (!Array.isArray(list) || list.some(item => typeof item !== 'string' || !item.trim())) {
+      throw new TypeError(`${field} must contain non-empty pattern strings`);
+    }
+    return list.map(item => item.trim());
+  };
+  return {
+    maxAssistantMessages, retainAssistantMessages, maxUnits, retainUnits,
+    routes: routes.map(r => ({ provider: r.provider.trim(), model: r.model.trim() })),
+    providers: patterns(input.providers, 'providers', DEFAULT_PROVIDERS),
+    models: patterns(input.models, 'models', DEFAULT_MODELS),
+  };
 }
 
 // Framework-driven, JSON-only projection: no history polling or custom log events.
@@ -97,7 +131,7 @@ export function createPolicy(config, deps) {
     async preStep(payload, next) {
       const { agent, modelSelection, signal } = payload;
       signal.throwIfAborted();
-      if (matchRoute(config.routes, modelSelection)) {
+      if (matchSelection(config, modelSelection)) {
         const nodes = deps.read(agent.session);
         const replies = nodes.filter(n => n.kind === 'assistant/message').length;
         if (replies >= config.maxAssistantMessages || unitCount(nodes) >= config.maxUnits) {

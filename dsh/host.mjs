@@ -11,12 +11,17 @@ const schema = require('@deepseek-ai/schemastery');
 const { toolPairingBalancedBefore, toolPairingBalancedAfter } = require('@deepseek-ai/dsh-compaction');
 export const name = 'turn-compaction';
 export const inject = ['compaction', 'sessionProjections'];
+const defaults = resolveConfig();
 export const Config = schema.object({
-  maxAssistantMessages: schema.number().step(1).min(2),
-  retainAssistantMessages: schema.number().step(1).min(1),
-  maxUnits: schema.number().step(1).min(2),
-  retainUnits: schema.number().step(1).min(1),
-  routes: schema.array(schema.object({ provider: schema.string().required(), model: schema.string().required() })).default(resolveConfig().routes),
+  maxAssistantMessages: schema.number().step(1).min(2).default(defaults.maxAssistantMessages),
+  retainAssistantMessages: schema.number().step(1).min(1).default(defaults.retainAssistantMessages),
+  maxUnits: schema.number().step(1).min(2).default(defaults.maxUnits),
+  retainUnits: schema.number().step(1).min(1).default(defaults.retainUnits),
+  // Simple user selection: e.g. providers: ['magpie'], models: ['*/gpt-6.3-astra']
+  // or models: ['gpt-*']; '*' in either list means every provider/model.
+  providers: schema.array(schema.string().required()).default(defaults.providers),
+  models: schema.array(schema.string().required()).default(defaults.models),
+  routes: schema.array(schema.object({ provider: schema.string().required(), model: schema.string().required() })).default(defaults.routes),
 });
 
 export async function apply(ctx, input) {

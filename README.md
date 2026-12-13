@@ -1,7 +1,7 @@
 # 中转站长任务轮数压缩 · 双宿主公开实验版
 
-**v0.2.2 · MIT · Juptu · npm 已发布；Magpie 市场收录 PR 待审核。** 仓库：[Juptu/relay-turn-compaction](https://github.com/Juptu/relay-turn-compaction)。这是社区实验项目，不是 xingchi·API站、DSH 或 Magpie 的官方插件、官方推荐或配额扩容工具。
-现可使用 `magpie plugin add npm:xingchi-turn-compaction` 安装。旧包 `magpie-turn-compaction@0.2.0` 保持不变；新包 `xingchi-turn-compaction@0.2.2` 已发布。
+**v0.2.3 · MIT · Juptu · npm 待发布；Magpie 市场收录 PR 待审核。** 仓库：[Juptu/relay-turn-compaction](https://github.com/Juptu/relay-turn-compaction)。这是社区实验项目，不是 xingchi·API站、DSH 或 Magpie 的官方插件、官方推荐或配额扩容工具。
+现可使用 `magpie plugin add npm:xingchi-turn-compaction` 安装。旧包 `magpie-turn-compaction@0.2.0` 保持不变；新包 `xingchi-turn-compaction@0.2.3` 待发布。
 GitHub 仓库的 `magpie-plugin` topic 只是**非官方 GitHub 插件发现**方式，不代表已进入 Magpie 官方推荐列表。npm 发布也不自动代表官方市场收录；市场收录 PR [#2435](https://github.com/magpie-community/plugins/pull/2435) 尚待维护者审核与合并。
 
 GitHub 仓库的 `magpie-plugin` topic 只是**非官方 GitHub 插件发现**方式，不代表已进入 Magpie 官方推荐列表。npm 发布也不自动代表官方市场收录。
@@ -12,11 +12,10 @@ GitHub 仓库的 `magpie-plugin` topic 只是**非官方 GitHub 插件发现**�
 
 | 站点 | 类型 | 默认路由 |
 | --- | --- | --- |
-| 星驰API | Sub2API | `magpie/imported-3/gpt-6.1-sol`、`magpie/xingchiapi/*`、`xing/gpt-6.1-sol`、`xingchiapi/*` |
-| OmniAi | Sub2API | `omniai/*` |
+| 星驰API | Sub2API | `magpie/imported-3/*`、`magpie/xingchiapi/*`、`xing/*`、`xingchiapi/*` |
+| OmniAi | Sub2API | `magpie/omniai/*`、`omniai/*` |
 
-其他带 `session_turn_limit_exceeded` 轮数上限的 Sub2API 中转站，把其 provider/model
-加进 `routes`（模型支持 `*` 与 `前缀/*` 通配）即可适配。
+轮数上限属于中转站账号/路由，不属于某个模型名。默认按星驰、OmniAi 的 provider/模型前缀识别其下所有模型；其他带 `session_turn_limit_exceeded` 上限的 Sub2API 中转站，可在 `providers`/`models` 中自行选择适用范围（均支持 `*` 通配，例如 `providers: [magpie]`、`models: ['*/gpt-6.3-astra']` 或 `models: ['gpt-*', '*/gpt-*']`），也可用 `routes` 精确指定 provider/model。
 
 同一个仓库提供两个**不同机制**的入口。编程、工具调用和长任务用户优先使用 **DSH 原生子包**，不要在同一路径叠加两层压缩。
 
@@ -40,7 +39,7 @@ GitHub 仓库的 `magpie-plugin` topic 只是**非官方 GitHub 插件发现**�
 ### 默认策略与边界
 
 - 默认在可见历史达到 **85 个请求单元**（assistant 消息 + 工具结果，上游按单元计数、≥100 拒绝）或 95 次回复时调用 DSH 原生压缩，保留最近 **12 次回复及完整工具配对**（≤24 单元）；阈值可配置（`maxUnits`/`retainUnits`）。
-- 默认匹配星驰与 OmniAi 的常见路由（`magpie/imported-3/gpt-6.1-sol`、`magpie/xingchiapi/*`、`xing/gpt-6.1-sol`、`xingchiapi/*`、`omniai/*`，模型支持 `*` 与 `前缀/*` 通配），其他路由不处理。请根据真实 provider/model 配置 `routes`，不要把两者拼成一个字符串。
+- 默认匹配星驰与 OmniAi 的中转路由（`magpie/imported-3/*`、`magpie/xingchiapi/*`、`magpie/omniai/*`、`xing/*`、`xingchiapi/*`、`omniai/*`），不限定 `gpt-6.1-sol`、`gpt-6.3-astra` 等具体模型。用户还可自行配置 `providers` 与 `models` 两组通配模式（默认 providers 为 `magpie`、`xing`、`xingchiapi`、`omniai`，models 为 `gpt-*`、`*/gpt-*`；把 models 改为 `*` 表示所选 provider 下全部模型，清空任一列表则关闭这组简单选择），或用 `routes` 精确指定。触发/保留阈值 `maxUnits`、`retainUnits`、`maxAssistantMessages`、`retainAssistantMessages` 也可自行调整。
 - 使用独立隔离组中的官方 `dsh-compaction-basic` 后端，`auto: false`、摘要输出上限 `16384` token；原有 token 压力压缩策略和根 compaction 服务不被覆盖。
 - 明确的上游轮数错误在同一步最多尝试一次压缩重试；其他错误不会由本插件触发重试。超长历史分批处理，单批不超过 96 次旧回复。
 - 预请求压缩失败、取消或没有真正减少会话可见历史时，**阻止该次过限请求**，不静默删除历史；错误恢复失败保留原错误。此行为不同于 Magpie Hook 的 fail-open。
@@ -88,9 +87,9 @@ GitHub 仓库的 `magpie-plugin` topic 是非官方发现方式，不代表 Magp
 ```json
 {
   "enabled": true,
-  "models": ["imported-3/gpt-6.1-sol"],
+  "models": ["imported-3/*"],
   "summaryBaseUrl": "http://127.0.0.1:3425/v1",
-  "summaryModel": "imported-3/gpt-6.1-sol",
+  "summaryModel": "imported-3/gpt-6.3-astra",
   "apiKeyEnv": "MAGPIE_SUMMARY_GATEWAY_KEY",
   "directSummaryEndpoint": false,
   "summaryProtocol": "responses",
@@ -100,9 +99,9 @@ GitHub 仓库的 `magpie-plugin` topic 是非官方发现方式，不代表 Magp
   "retainAssistantMessages": 12
 }
 ```
-该模式要求在 Magpie 创建仅限 `imported-3/gpt-6.1-sol` 的专用 gateway key，并通过环境变量 `MAGPIE_SUMMARY_GATEWAY_KEY` 提供。不要把 `imported-3` 的供应商 API key 复制给 Hook；Hook 不读取 Magpie 凭据库。Responses 摘要请求使用 `store:false`。摘要会发往星驰并产生隐私与费用影响。示例端口须与本机实际 Magpie listener 一致；本文示例 `3425` 已在当前机器观察到监听，但尚未验证 gateway key、插件宿主环境变量继承及端到端认证。
+该模式要求在 Magpie 创建仅限所选摘要模型的专用 gateway key（示例为 `imported-3/gpt-6.3-astra`），并通过环境变量 `MAGPIE_SUMMARY_GATEWAY_KEY` 提供。不要把 `imported-3` 的供应商 API key 复制给 Hook；Hook 不读取 Magpie 凭据库。Responses 摘要请求使用 `store:false`。摘要会发往星驰并产生隐私与费用影响。示例端口须与本机实际 Magpie listener 一致；本文示例 `3425` 已在当前机器观察到监听，但尚未验证 gateway key、插件宿主环境变量继承及端到端认证。
 
-- `models` 必须是明确、非空的模型白名单，按请求的精确模型 ID 匹配；没有通配式自动覆盖。
+- `models` 是用户自行选择的非空模型模式列表，支持 `*` 通配：可填精确 ID、`imported-3/*`、`*/gpt-*`，直连模式也可填 `*` 表示全部模型。喜鹊网关模式下每条模式仍须以 `gatewayProvider/` 开头，避免误覆盖其他供应商。
 直连 Chat 配置的说明如下：
 - `summaryBaseUrl` 是 **HTTPS BaseURL，通常末尾为 `/v1`**，不是完整的 `/chat/completions` URL；插件自行追加 `/chat/completions`。不要放用户名、密码、查询参数或片段。
 - `summaryModel`、`apiKeyEnv` 必须显式填写。你自行在 **Magpie 进程环境**设置该变量；插件只读取指定变量，**不读取登录文件、不自动查找或拿取宿主/第三方密钥**，也不提供真实密钥示例。
@@ -168,4 +167,4 @@ ELECTRON_RUN_AS_NODE=1 "$DSH_NODE_EXECUTABLE" dsh/test/runtime.mjs
 
 ## 4. 发布状态与许可证
 
-公开实验版：Magpie 包 `xingchi-turn-compaction@0.2.2`（npm 已发布），DSH 子包 `@juppt/dsh-turn-compaction@0.1.5`（npm 已发布）。安装、启用和升级均需你主动执行；仓库不会修改你的 DSH 安装目录或现有本地插件。变更见 [CHANGELOG](CHANGELOG.md)，许可证见 [MIT License](LICENSE)。
+公开实验版：Magpie 包 `xingchi-turn-compaction@0.2.3` 与 DSH 子包 `@juppt/dsh-turn-compaction@0.1.6`（npm 待发布）。安装、启用和升级均需你主动执行；仓库不会修改你的 DSH 安装目录或现有本地插件。变更见 [CHANGELOG](CHANGELOG.md)，许可证见 [MIT License](LICENSE)。

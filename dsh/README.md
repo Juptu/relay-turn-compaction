@@ -1,6 +1,6 @@
 # 中转站轮数压缩（适配星驰、OmniAi）· DSH 原生入口
 
-`@juppt/dsh-turn-compaction` **v0.1.5 · MIT · 公开实验版**。本目录是独立 DSH bundle；仓库根目录是另一个宿主 Magpie 的请求 Hook 包，不能代替本包安装。
+`@juppt/dsh-turn-compaction` **v0.1.6 · MIT · 公开实验版**。本目录是独立 DSH bundle；仓库根目录是另一个宿主 Magpie 的请求 Hook 包，不能代替本包安装。
 
 ## 安装本子包，不是根包
 
@@ -11,7 +11,7 @@ npm 包 `@juppt/dsh-turn-compaction` 已发布，可在 DSH 插件市场搜索�
 ## 策略：默认 85 单元触发，不改原来的工具配对与持久化路径
 
 - 可见历史达到 **85 个请求单元**（assistant 消息 + 工具结果，上游按单元计数、≥100 拒绝）或 95 次回复时，通过 DSH 官方 compaction 引擎生成摘要，保留最近 **12 次回复及完整工具配对**（≤24 单元）。
-- 默认路由覆盖星驰与 OmniAi（`magpie/imported-3/gpt-6.1-sol`、`magpie/xingchiapi/*`、`xing/gpt-6.1-sol`、`xingchiapi/*`、`omniai/*`，模型支持通配）；可以配置 `routes`、`maxUnits`/`retainUnits`、`maxAssistantMessages` 和 `retainAssistantMessages`。保留数必须小于触发阈值。
+- 轮数上限属于中转站，不属于具体模型。默认路由覆盖星驰与 OmniAi（`magpie/imported-3/*`、`magpie/xingchiapi/*`、`magpie/omniai/*`、`xing/*`、`xingchiapi/*`、`omniai/*`），其下模型（包括 `gpt-6.3-astra` 及后续模型）都适用。用户可自行配置 `providers`/`models` 通配模式选择适用模型（默认 `providers: [magpie, xing, xingchiapi, omniai]`、`models: ['gpt-*', '*/gpt-*']`；`models: ['*']` 为所选 provider 全部模型，清空任一列表关闭简单选择），也可用 `routes` 精确指定；`maxUnits`/`retainUnits`、`maxAssistantMessages`/`retainAssistantMessages` 阈值同样可调，保留数必须小于触发阈值。
 - 遇到明确 `session_turn_limit_exceeded` 等轮数限制错误，不论路由名是否匹配，同一步最多压缩重试一次；其他错误不由本插件重试。
 - 预请求压缩失败、取消或没有减少会话可见历史时，不继续发送该次过限请求；错误恢复失败时保留原错误，不静默丢历史。
 - 摘要写入 DSH 会话事件/压缩记录，原始日志保留；不是 Magpie 那种只改写单次请求、内存缓存摘要的方案。

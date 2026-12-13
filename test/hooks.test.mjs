@@ -192,3 +192,19 @@ test('Responses stateful, tool, multimodal and unknown shapes pass through witho
   }
   assert.equal(calls, 0);
 });
+
+test('Magpie model selection accepts user wildcard patterns', async () => {
+  let calls = 0;
+  const hook = setup(async () => { calls++; return good(); });
+  const request = body(); request.model = 'imported-3/gpt-6.3-astra';
+  const out = await hook(request, context({
+    model: 'imported-3/gpt-6.3-astra',
+    options: { ...options, models: ['*/gpt-*'] },
+  }));
+  assert.ok(out); assert.equal(calls, 1);
+  assert.equal(await hook(request, context({
+    model: 'imported-3/gpt-6.3-astra',
+    options: { ...options, models: ['*/claude-*'] },
+  })), undefined);
+  assert.equal(calls, 1);
+});

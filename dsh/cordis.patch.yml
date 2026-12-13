@@ -19,13 +19,19 @@
             retainAssistantMessages: 12
             maxUnits: 85
             retainUnits: 24
+            # Optional user-selected provider/model patterns ('*' is a wildcard).
+            # Example: providers: [magpie], models: ['*/gpt-6.3-astra']
+            providers: [magpie, xing, xingchiapi, omniai]
+            models: ['gpt-*', '*/gpt-*']
             routes:
               - provider: magpie
-                model: imported-3/gpt-6.1-sol
+                model: imported-3/*
               - provider: magpie
                 model: xingchiapi/*
+              - provider: magpie
+                model: omniai/*
               - provider: xing
-                model: gpt-6.1-sol
+                model: '*'
               - provider: xingchiapi
                 model: '*'
               - provider: omniai

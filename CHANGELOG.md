@@ -3,6 +3,7 @@
 ## 0.3.1 — 新图标与说明（待发布）
 
 - 换新图标（历史层叠压缩）；喜鹊说明改为先讲解决的问题（中转站轮数上限），再列支持协议。
+- 默认适配站由 OmniAi 改为 **King（ChatflowsAI，`https://ai.chatflowsai.com`）**：`relayUrls` 默认星驰 + King，DSH 子包同步升至 0.1.8。OmniAi 用户把其 URL 加回 `relayUrls` 即可。
 
 ## 0.3.0 — 统一命名 relay-turn-compaction（已发布）
 

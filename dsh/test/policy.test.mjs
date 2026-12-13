@@ -130,7 +130,7 @@ test('tool-heavy history compacts by units before 95 replies', async () => {
   assert.ok(nodes.filter(n => n.kind === 'assistant/message' || n.kind === 'tool/result').length <= 24);
 });
 
-test('omniai wildcard route triggers compaction', async () => {
+test('king wildcard route triggers compaction', async () => {
   let nodes = fixture(95), calls = 0;
   const policy = createPolicy(config, {
     read: () => nodes, balancedBefore: () => true, balancedAfter: () => true,
@@ -140,7 +140,7 @@ test('omniai wildcard route triggers compaction', async () => {
     },
   });
   await policy.preStep(
-    { agent: { session: {} }, modelSelection: { provider: 'omniai', model: 'gpt-6.1-sol' }, signal },
+    { agent: { session: {} }, modelSelection: { provider: 'king', model: 'gpt-6.1-sol' }, signal },
     async () => 'ok');
   assert.ok(calls >= 1);
 });
@@ -150,15 +150,15 @@ test('Magpie provider ids are resolved from relay URLs, not hard-coded', async (
   const defaults = resolveConfig({});
   const ids = providerIdsForRelayUrls({ providers: [
     { id: 'imported-7', was: ['old-xing'], chat: 'https://api.xingchiapi.com/v1', key: 'not-retained' },
-    { id: 'my-omni', responses: 'https://sub.omniai.cc/v1' },
+    { id: 'my-king', responses: 'https://ai.chatflowsai.com/v1' },
     { id: 'someone-else', chat: 'https://api.example.com/v1' },
   ] }, defaults.relayUrls);
-  assert.deepEqual(ids, ['imported-7', 'old-xing', 'my-omni']);
+  assert.deepEqual(ids, ['imported-7', 'old-xing', 'my-king']);
   assert.equal(matchSelection(defaults, { provider: 'magpie', model: 'imported-7/gpt-6.3-astra' }, ids), true);
-  assert.equal(matchSelection(defaults, { provider: 'magpie', model: 'my-omni/future-model' }, ids), true);
+  assert.equal(matchSelection(defaults, { provider: 'magpie', model: 'my-king/future-model' }, ids), true);
   assert.equal(matchSelection(defaults, { provider: 'magpie', model: 'someone-else/gpt-6.3-astra' }, ids), false);
   assert.equal(matchSelection(defaults, { provider: 'magpie', model: 'imported-3/gpt-6.3-astra' }, ids), false);
-  assert.equal(matchSelection(defaults, { provider: 'omniai', model: 'anything' }, []), true);
+  assert.equal(matchSelection(defaults, { provider: 'king', model: 'anything' }, []), true);
 
   const custom = resolveConfig({
     routes: [], providers: ['my-relay-*'], models: ['*/gpt-6.3-astra', 'claude-*'],

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.4 — 三协议兼容（待发布）
+
+- Magpie Hook 入口新增 **Anthropic Messages**（`POST /v1/messages`）：处理 `user`/`assistant` 纯文本历史（字符串或 `text` 块），顶层 `system` 与 `tools` 原样保留，摘要合并进保留段首条 user 消息维持角色交替；`tool_use`/`tool_result` 等非文本块仍整请求透传。
+- Chat Completions 与 Responses 入口的 `content` 现也接受纯文本块数组（Responses 为 `input_text`/`output_text`）。
+- 摘要协议 `summaryProtocol` 三选一：`chat` / `responses` / `anthropic`，直连与喜鹊网关模式均可；Anthropic 摘要走 `/v1/messages` 并带 `x-api-key`、`anthropic-version` 头。`summaryBaseUrl` 不带 `/v1` 时自动补齐。
+- DSH 子包不变（协议由 DSH 原生 compaction 决定）。
+
 ## 0.2.3 / DSH 0.1.6 — 用户自选模型与中转站级限制
 
 - 明确轮数上限属于中转站账号/路由而非具体模型，也不再写死 `gpt-6.1-sol`；覆盖 `gpt-6.3-astra` 及后续模型。

@@ -1,7 +1,7 @@
 # 中转站长任务轮数压缩 · 双宿主公开实验版
 
-**v0.2.3 · MIT · Juptu · npm 已发布；Magpie 市场收录 PR 待审核。** 仓库：[Juptu/relay-turn-compaction](https://github.com/Juptu/relay-turn-compaction)。这是社区实验项目，不是 xingchi·API站、DSH 或 Magpie 的官方插件、官方推荐或配额扩容工具。
-现可使用 `magpie plugin add npm:xingchi-turn-compaction` 安装。旧包 `magpie-turn-compaction@0.2.0` 保持不变；新包 `xingchi-turn-compaction@0.2.3` 已发布。
+**Magpie 包 v0.2.4（待发布）/ DSH 子包 v0.1.6（npm 已发布）· MIT · Juptu；Magpie 市场收录 PR 待审核。** 仓库：[Juptu/relay-turn-compaction](https://github.com/Juptu/relay-turn-compaction)。这是社区实验项目，不是 xingchi·API站、DSH 或 Magpie 的官方插件、官方推荐或配额扩容工具。
+现可使用 `magpie plugin add npm:xingchi-turn-compaction` 安装。旧包 `magpie-turn-compaction@0.2.0` 保持不变；新包 `xingchi-turn-compaction@0.2.3` 已发布，0.2.4 待发布。
 GitHub 仓库的 `magpie-plugin` topic 只是**非官方 GitHub 插件发现**方式，不代表已进入 Magpie 官方推荐列表。npm 发布也不自动代表官方市场收录；市场收录 PR [#2435](https://github.com/magpie-community/plugins/pull/2435) 尚待维护者审核与合并。
 
 GitHub 仓库的 `magpie-plugin` topic 只是**非官方 GitHub 插件发现**方式，不代表已进入 Magpie 官方推荐列表。npm 发布也不自动代表官方市场收录。
@@ -22,7 +22,7 @@ GitHub 仓库的 `magpie-plugin` topic 只是**非官方 GitHub 插件发现**�
 | 入口 | 安装对象 | 压缩发生在哪里 | 历史是否持久化 |
 | --- | --- | --- | --- |
 | **DSH 原生插件** | [dsh 子包](dsh/package.json)，`@juppt/dsh-turn-compaction` | DSH 官方 compaction 引擎，在会话可见历史达到阈值前处理 | 摘要写入 DSH 会话事件/压缩记录；保留原始日志及工具配对 |
-| **Magpie 请求 Hook** | [根包](package.json)，`xingchi-turn-compaction` | 仅改写发给上游的、符合条件的 Chat Completions 请求；摘要可走直接 Chat 接口或通过本机喜鹊网关走 Responses API | **不写回客户端历史**；只使用会话隔离的有界内存 TTL 缓存，重启丢失 |
+| **Magpie 请求 Hook** | [根包](package.json)，`xingchi-turn-compaction` | 改写发给上游的、符合条件的 Chat Completions / Responses / Anthropic Messages 纯文本请求；摘要协议同样三选一（直连或经本机喜鹊网关） | **不写回客户端历史**；只使用会话隔离的有界内存 TTL 缓存，重启丢失 |
 
 两者都通过模型生成摘要，**有损、增加调用费用，也可能失败**。缩短请求历史不等于改变账号额度或解除服务端限制，尤其**不保证解决星驰按服务端状态累计计数的轮数上限**。
 
@@ -47,7 +47,7 @@ GitHub 仓库的 `magpie-plugin` topic 只是**非官方 GitHub 插件发现**�
 
 详见 [DSH 子包说明](dsh/README.md)、[策略实现](dsh/policy.mjs) 和 [Cordis 配置](dsh/cordis.patch.yml)。
 
-## 2. Magpie：完整、纯文本 Chat 与无状态 Responses 历史
+## 2. Magpie：完整、纯文本 Chat / Responses / Anthropic Messages 历史
 
 ### 安装与发现
 
@@ -69,7 +69,7 @@ GitHub 仓库的 `magpie-plugin` topic 是非官方发现方式，不代表 Magp
 
 ### 默认关闭；启用须显式确认外发
 
-默认 `enabled: false`。以下是 **options 内容示例**，不是完整宿主配置文件。直接服务仅支持 Chat Completions 摘要。需要使用喜鹊内已配置的 Responses 供应商时，使用专用 gateway key：
+默认 `enabled: false`。以下是 **options 内容示例**，不是完整宿主配置文件。摘要协议由 `summaryProtocol` 选择：`chat`（Chat Completions）、`responses`（OpenAI Responses）或 `anthropic`（Anthropic Messages），直连与喜鹊网关模式均可。需要使用喜鹊内已配置的供应商时，使用专用 gateway key：
 
 ```json
 {
@@ -100,11 +100,11 @@ GitHub 仓库的 `magpie-plugin` topic 是非官方发现方式，不代表 Magp
   "retainAssistantMessages": 12
 }
 ```
-该模式要求在 Magpie 创建仅限所选摘要模型的专用 gateway key，并通过环境变量 `MAGPIE_SUMMARY_GATEWAY_KEY` 提供；`summaryModel` 前缀须是按 `relayUrls` 解析出的供应商当前 ID（或显式填写 `gatewayProvider`）。不要把供应商 API key 复制给 Hook；Hook 只从 `providers.json` 提取 ID/URL，不保存或记录其中 Key。Responses 摘要请求使用 `store:false`。摘要会发往星驰并产生隐私与费用影响。示例端口须与本机实际 Magpie listener 一致；本文示例 `3425` 已在当前机器观察到监听，但尚未验证 gateway key、插件宿主环境变量继承及端到端认证。
+该模式要求在 Magpie 创建仅限所选摘要模型的专用 gateway key，并通过环境变量 `MAGPIE_SUMMARY_GATEWAY_KEY` 提供；`summaryModel` 前缀须是按 `relayUrls` 解析出的供应商当前 ID（或显式填写 `gatewayProvider`）。不要把供应商 API key 复制给 Hook；Hook 只从 `providers.json` 提取 ID/URL，不保存或记录其中 Key。Responses 摘要请求使用 `store:false`；Anthropic 摘要走 `/v1/messages`，带 `x-api-key` 与 `anthropic-version: 2023-06-01` 头（网关模式另带 Bearer）。摘要会发往星驰并产生隐私与费用影响。示例端口须与本机实际 Magpie listener 一致；本文示例 `3425` 已在当前机器观察到监听，但尚未验证 gateway key、插件宿主环境变量继承及端到端认证。
 
 - 默认按 `relayUrls` 实时解析星驰、OmniAi 在喜鹊中的当前供应商 ID，匹配其下任意模型；添加、删除或手动改 ID 后下一次请求生效。`models` 是可选的附加通配模式列表，可填精确 ID、`<供应商ID>/*`、`*/gpt-*` 等；喜鹊网关模式下模式的供应商部分须是解析出的 ID 或显式 `gatewayProvider`，避免误覆盖其他供应商。
-直连 Chat 配置的说明如下：
-- `summaryBaseUrl` 是 **HTTPS BaseURL，通常末尾为 `/v1`**，不是完整的 `/chat/completions` URL；插件自行追加 `/chat/completions`。不要放用户名、密码、查询参数或片段。
+直连配置的说明如下：
+- `summaryBaseUrl` 是 **HTTPS BaseURL**，不是完整接口 URL；末尾带 `/v1` 时插件追加 `/chat/completions`、`/responses` 或 `/messages`，不带 `/v1` 时自动补 `/v1` 前缀。不要放用户名、密码、查询参数或片段。
 - `summaryModel`、`apiKeyEnv` 必须显式填写。你自行在 **Magpie 进程环境**设置该变量；插件只读取指定变量，**不读取登录文件、不自动查找或拿取宿主/第三方密钥**，也不提供真实密钥示例。
 - `directSummaryEndpoint: true` 是对直接摘要服务的确认，不用于当前或远端 Magpie 网关。喜鹊网关模式须设置 `directSummaryEndpoint:false` 和 `magpieGateway:true`，仅允许 loopback URL 与本机标准网关端口 `3425`。不跟随重定向。
 - 默认地址检查拒绝包含 loopback/私有 IP 在内的**所有 IP 字面量**（也包括公网 IP）、localhost 与看似本地域名；不跟随重定向。域名仍可能通过 DNS 指向私网，也可能实际是远端网关，**域名是否网关不能自动证明**；仍须你核实服务归属与网络目的地，不能把 URL 检查当作完整 SSRF 防护。
@@ -112,13 +112,17 @@ GitHub 仓库的 `magpie-plugin` topic 是非官方发现方式，不代表 Magp
 
 ### 首版支持范围：宁可透传，不猜结构
 
-只处理 OpenAI 兼容 **Chat Completions** 或 **Responses** 的完整、纯文本历史：Chat 支持开头连续的 `system`/`developer` 后接 `user`/`assistant`；Responses 只支持 `input` 中仅含 `role`、纯字符串 `content` 的 `user`/`assistant` 消息数组。必须达到阈值且命中模型白名单。Responses 摘要提示单独通过 `instructions` 发送，历史数据通过 `input` 发送。
+处理三种协议的完整、纯文本历史，入口与摘要协议可任意组合：
+- **OpenAI Chat Completions**（`POST /v1/chat/completions`）：`messages` 中开头连续的 `system`/`developer` 后接 `user`/`assistant`；`content` 可为字符串或纯文本块数组。
+- **OpenAI Responses**（`POST /v1/responses`）：无状态 `input` 消息数组，`content` 可为字符串或 `input_text`/`output_text` 文本块。
+- **Anthropic Messages**（`POST /v1/messages`）：`messages` 中 `user`/`assistant` 交替，`content` 可为字符串或 `text` 块；顶层 `system` 原样保留，摘要合并进保留段首条 user 消息以维持角色交替。
+必须达到阈值且命中模型选择。摘要提示按协议发送：Chat 用 system 消息、Responses 用 `instructions`、Anthropic 用顶层 `system`。DSH 入口与协议无关，摘要由 DSH 原生 compaction 按其供应商协议发送。
 
 存在以下任意情况时，**整个请求原样透传，不部分裁剪、不发起摘要**：
 
 - 历史消息中有 `tool_calls`、`function_call` 等工具/函数调用结构；`tool`/`function` 角色消息也不支持。请求顶层的 `tools`/`tool_choice` 声明不是工具调用历史，可以保留并原样传给上游；插件不改写这些声明。
-- 多模态（包括内容数组、图片、音频、文件），或消息上 `role`/`content` 之外的未知字段。
-- Responses 的 `previous_response_id`、`conversation`、对象/增量输入及其他未知字段；Chat 协议的 Responses 字段、非 Chat/Responses 协议，或未知/不完整结构。
+- 多模态内容块（图片、音频、文件等非文本块），或消息上 `role`/`content` 之外的未知字段。纯文本块数组可处理。
+- 有状态引用 `previous_response_id`、`conversation`、对象/增量输入及其他未知字段；协议与路径不匹配、非 Chat/Responses/Anthropic 协议（如 Gemini），或未知/不完整结构。
 - 配置不足、模型不在白名单、输入过大，或不能安全识别压缩范围。
 
 不要靠删除工具字段强行绕过检查。编程代理应优先使用 DSH 入口。
@@ -168,4 +172,4 @@ ELECTRON_RUN_AS_NODE=1 "$DSH_NODE_EXECUTABLE" dsh/test/runtime.mjs
 
 ## 4. 发布状态与许可证
 
-公开实验版：Magpie 包 `xingchi-turn-compaction@0.2.3` 与 DSH 子包 `@juppt/dsh-turn-compaction@0.1.6`（npm 已发布）。安装、启用和升级均需你主动执行；仓库不会修改你的 DSH 安装目录或现有本地插件。变更见 [CHANGELOG](CHANGELOG.md)，许可证见 [MIT License](LICENSE)。
+公开实验版：Magpie 包 `xingchi-turn-compaction@0.2.4`（待发布）与 DSH 子包 `@juppt/dsh-turn-compaction@0.1.6`（npm 已发布）。安装、启用和升级均需你主动执行；仓库不会修改你的 DSH 安装目录或现有本地插件。变更见 [CHANGELOG](CHANGELOG.md)，许可证见 [MIT License](LICENSE)。

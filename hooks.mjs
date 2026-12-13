@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { isIP } from 'node:net';
 import { dirname, isAbsolute, join } from 'node:path';
 
-const POLICY = 'plain-text-history-v2';
+const POLICY = 'plain-text-history-v3-three-protocols';
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const bytes = value => Buffer.byteLength(value, 'utf8');
 const matchModel = (pattern, model) => typeof pattern === 'string' && typeof model === 'string'
@@ -94,14 +94,16 @@ export function createMagpieProviderDetector(env = process.env) {
 
 function config(options, env, detectProviderIds = () => []) {
   if (!options || options.enabled !== true) return;
-  const { models = [], summaryBaseUrl, summaryModel, apiKeyEnv, gatewayTimeoutMs, summaryProtocol = 'chat', magpieGateway = false } = options;
+  const { models = [], summaryBaseUrl, summaryModel, apiKeyEnv, gatewayTimeoutMs, magpieGateway = false } = options;
+  const summaryProtocol = ({ chat: 'chat', 'chat-completions': 'chat', responses: 'responses',
+    anthropic: 'anthropic', messages: 'anthropic' })[String(options.summaryProtocol ?? 'chat').toLowerCase()];
   if (!Array.isArray(models) || models.some(m => typeof m !== 'string' || !m.trim())) return;
   const detectedProviderIds = detectProviderIds(options);
   if (!detectedProviderIds || (!models.length && !detectedProviderIds.length)) return;
-  if (!['chat', 'responses'].includes(summaryProtocol)) return;
+  if (!summaryProtocol) return;
   if (typeof summaryModel !== 'string' || !summaryModel.trim() || typeof apiKeyEnv !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(apiKeyEnv)) return;
   if (magpieGateway) {
-    if (options.directSummaryEndpoint !== false || summaryProtocol !== 'responses') return;
+    if (options.directSummaryEndpoint !== false) return;
     const gatewayProvider = typeof options.gatewayProvider === 'string' ? options.gatewayProvider.trim() : '';
     if (gatewayProvider && !/^[a-z0-9][a-z0-9-]*$/i.test(gatewayProvider)) return;
     const allowedProviders = gatewayProvider ? [gatewayProvider] : detectedProviderIds;
@@ -112,7 +114,7 @@ function config(options, env, detectProviderIds = () => []) {
       const providerPattern = m.split('/')[0];
       return providerPattern !== '*' && !allowedProviders.some(id => matchModel(providerPattern, id));
     })) return;
-  } else if (options.directSummaryEndpoint !== true || summaryProtocol !== 'chat') return;
+  } else if (options.directSummaryEndpoint !== true) return;
   if (!Number.isInteger(gatewayTimeoutMs) || gatewayTimeoutMs < 27000 || gatewayTimeoutMs > 30000) return;
   if (typeof summaryBaseUrl !== 'string') return;
   let url;
@@ -127,39 +129,88 @@ function config(options, env, detectProviderIds = () => []) {
   const threshold = options.maxAssistantMessages ?? 95;
   const retain = options.retainAssistantMessages ?? 12;
   if (!Number.isInteger(threshold) || threshold < 2 || threshold > 96 || !Number.isInteger(retain) || retain < 1 || retain >= threshold) return;
-  const endpoint = url.href.replace(/\/+$/, '') + (summaryProtocol === 'responses' ? '/responses' : '/chat/completions');
-  return { models, detectedProviderIds, summaryModel, apiKeyEnv, apiKey, endpoint, summaryProtocol, threshold, retain };
+  const basePath = url.pathname.replace(/\/+$/, '');
+  const suffix = summaryProtocol === 'responses' ? '/responses'
+    : summaryProtocol === 'anthropic' ? '/messages' : '/chat/completions';
+  const endpoint = url.href.replace(/\/+$/, '') + (basePath.endsWith('/v1') ? suffix : `/v1${suffix}`);
+  return { models, detectedProviderIds, summaryModel, apiKeyEnv, apiKey, endpoint, summaryProtocol, magpieGateway, threshold, retain };
+}
+
+const PROTOCOLS = {
+  chat: { field: 'messages', path: /^(?:\/v1)?\/chat\/completions\/?$/ },
+  responses: { field: 'input', path: /^(?:\/v1)?\/responses\/?$/ },
+  anthropic: { field: 'messages', path: /^(?:\/v1)?\/messages\/?$/ },
+};
+const normalizeProtocol = value => ({ chat: 'chat', 'chat-completions': 'chat',
+  responses: 'responses', anthropic: 'anthropic', messages: 'anthropic' })[String(value ?? '').toLowerCase()];
+
+function plainTextContent(content, protocol) {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content) || !content.length) return undefined;
+  const allowed = protocol === 'responses'
+    ? new Set(['input_text', 'output_text', 'text']) : new Set(['text']);
+  let text = '';
+  for (const block of content) {
+    if (!block || typeof block !== 'object' || Array.isArray(block)
+      || !allowed.has(block.type) || typeof block.text !== 'string'
+      || Object.keys(block).some(key => !['type', 'text', 'cache_control', 'annotations'].includes(key))) return undefined;
+    text += block.text;
+  }
+  return text;
 }
 
 function inspect(body, ctx, cfg) {
-  const protocol = ctx.protocol;
-  if (typeof ctx.path !== 'string') return;
-  if (protocol === 'chat' && !/^(?:\/v1)?\/chat\/completions\/?$/.test(ctx.path)) return;
-  if (protocol === 'responses' && !/^(?:\/v1)?\/responses\/?$/.test(ctx.path)) return;
-  if (!['chat', 'responses'].includes(protocol)) return;
+  const protocol = normalizeProtocol(ctx.protocol);
+  if (!protocol || typeof ctx.path !== 'string' || !PROTOCOLS[protocol].path.test(ctx.path)) return;
   const modelProvider = typeof ctx.model === 'string' ? ctx.model.split('/')[0] : '';
   const detected = cfg.detectedProviderIds.some(id => id.toLowerCase() === modelProvider.toLowerCase());
   if (body?.model !== ctx.model || (!detected && !cfg.models.some(pattern => matchModel(pattern, ctx.model)))) return;
-  const isResponses = protocol === 'responses';
-  if (isResponses ? !Array.isArray(body.input) : !Array.isArray(body.messages)) return;
-  const sourceMessages = isResponses ? body.input : body.messages;
-  if (sourceMessages.length > 10000 || ['previous_response_id', 'conversation'].some(k => k in body) || (!isResponses && 'input' in body)) return;
+  const sourceMessages = body[PROTOCOLS[protocol].field];
+  if (!Array.isArray(sourceMessages) || sourceMessages.length > 10000) return;
+  if (['previous_response_id', 'conversation'].some(k => k in body)) return;
+  if (protocol !== 'responses' && 'input' in body) return;
   let head = 0, started = false;
-  const assistants = [];
+  const assistants = [], history = [];
   for (let i = 0; i < sourceMessages.length; i++) {
     const m = sourceMessages[i];
-    if (!m || typeof m !== 'object' || Array.isArray(m) || Object.keys(m).some(k => k !== 'role' && k !== 'content') || typeof m.content !== 'string') return;
-    if (!isResponses && (m.role === 'system' || m.role === 'developer')) {
+    if (!m || typeof m !== 'object' || Array.isArray(m)
+      || Object.keys(m).some(k => k !== 'role' && k !== 'content')) return;
+    const content = plainTextContent(m.content, protocol);
+    if (content === undefined) return;
+    if (protocol === 'chat' && (m.role === 'system' || m.role === 'developer')) {
       if (started) return;
       head++;
     } else if (m.role === 'user' || m.role === 'assistant') {
       started = true;
       if (m.role === 'assistant') assistants.push(i);
     } else return;
+    history.push({ role: m.role, content });
   }
   if (assistants.length < cfg.threshold) return;
-  const cut = assistants[assistants.length - cfg.retain] - (sourceMessages[assistants[assistants.length - cfg.retain] - 1]?.role === 'user' ? 1 : 0);
-  return { protocol, sourceMessages, head, assistants, cut };
+  const cut = assistants[assistants.length - cfg.retain]
+    - (history[assistants[assistants.length - cfg.retain] - 1]?.role === 'user' ? 1 : 0);
+  return { protocol, sourceMessages, history, head, assistants, cut };
+}
+
+function rewriteBody(body, plan, summary, cut) {
+  const messages = plan.sourceMessages;
+  const summaryText = `${SUMMARY_LABEL}\n${summary}\n[End historical summary]`;
+  const field = PROTOCOLS[plan.protocol].field;
+  if (plan.protocol !== 'anthropic') {
+    return { ...body, [field]: [...messages.slice(0, plan.head),
+      { role: 'user', content: summaryText }, ...messages.slice(cut)] };
+  }
+  // Anthropic keeps system outside messages and expects alternating roles:
+  // merge the summary into the first retained user turn when there is one.
+  const retained = messages.slice(cut);
+  if (retained[0]?.role === 'user') {
+    const first = retained[0];
+    const merged = typeof first.content === 'string'
+      ? { ...first, content: `${summaryText}\n\n${first.content}` }
+      : { ...first, content: [{ type: 'text', text: summaryText }, ...first.content] };
+    return { ...body, messages: [merged, ...retained.slice(1)] };
+  }
+  return { ...body, messages: [{ role: 'user', content: summaryText }, ...retained] };
 }
 
 async function readSummary(response, signal, protocol) {
@@ -183,6 +234,14 @@ async function readSummary(response, signal, protocol) {
     const messages = data.output.filter(item => item?.type === 'message' && item.role === 'assistant');
     if (messages.length !== 1 || !Array.isArray(messages[0].content) || messages[0].content.some(item => item?.type !== 'output_text' || typeof item.text !== 'string')) return;
     const text = messages[0].content.map(item => item.text).join('');
+    if (!text.trim() || text.length > 32768) return;
+    return text.trim();
+  }
+  if (protocol === 'anthropic') {
+    if (data.type !== 'message' || data.role !== 'assistant' || data.stop_reason !== 'end_turn'
+      || !Array.isArray(data.content) || !data.content.length
+      || data.content.some(block => block?.type !== 'text' || typeof block.text !== 'string')) return;
+    const text = data.content.map(block => block.text).join('');
     if (!text.trim() || text.length > 32768) return;
     return text.trim();
   }
@@ -220,8 +279,7 @@ export function createHook({ fetch: transport = globalThis.fetch, env = process.
       if (ctx.signal?.aborted) return;
       const cfg = config(ctx.options, env, detect); if (!cfg) return;
       const plan = inspect(body, ctx, cfg); if (!plan) return;
-      const { sourceMessages: messages, protocol } = plan;
-      const outputField = protocol === 'responses' ? 'input' : 'messages';
+      const { sourceMessages: messages, history, protocol } = plan;
       const scopeData = [POLICY, ctx.session, ctx.agent, ctx.caller, ctx.key?.id, ctx.model, cfg.endpoint, cfg.summaryModel, cfg.apiKeyEnv, digest(cfg.apiKey), cfg.threshold, cfg.retain, protocol];
       const hasSession = typeof ctx.session === 'string' && ctx.session.length > 0;
       const scope = hasSession ? digest(scopeData) : undefined;
@@ -230,13 +288,13 @@ export function createHook({ fetch: transport = globalThis.fetch, env = process.
         if (entry.expires <= now()) { cache.delete(key); continue; }
         if (scope && entry.scope === scope && entry.cut <= plan.cut && entry.cut > (previous?.cut ?? 0) && digest(messages.slice(0, entry.cut)) === entry.sourceDigest) previous = entry;
       }
-      const rewrite = (summary, cut) => ({ ...body, [outputField]: [...messages.slice(0, plan.head), { role: 'user', content: `${SUMMARY_LABEL}\n${summary}\n[End historical summary]` }, ...messages.slice(cut)] });
-      if (previous && messages.slice(previous.cut).filter(m => m.role === 'assistant').length < cfg.threshold) {
+      const rewrite = (summary, cut) => rewriteBody(body, plan, summary, cut);
+      if (previous && history.slice(previous.cut).filter(m => m.role === 'assistant').length < cfg.threshold) {
         touch(previous.key, previous);
         return rewrite(previous.summary, previous.cut);
       }
       if (plan.cut <= plan.head) return;
-      const source = previous ? [{ role: 'user', content: `${SUMMARY_LABEL}\n${previous.summary}` }, ...messages.slice(previous.cut, plan.cut)] : messages.slice(plan.head, plan.cut);
+      const source = previous ? [{ role: 'user', content: `${SUMMARY_LABEL}\n${previous.summary}` }, ...history.slice(previous.cut, plan.cut)] : history.slice(plan.head, plan.cut);
       if (source.filter(m => m.role === 'assistant').length > 96) return;
       const text = JSON.stringify(source);
       if (bytes(text) > 262144) return;
@@ -263,11 +321,21 @@ export function createHook({ fetch: transport = globalThis.fetch, env = process.
             const request = (async () => {
               const payload = cfg.summaryProtocol === 'responses'
                 ? { model: cfg.summaryModel, store: false, stream: false, max_output_tokens: 4096, instructions: SUMMARY_PROMPT, input: text }
-                : { model: cfg.summaryModel, stream: false, max_tokens: 4096, messages: [{ role: 'system', content: SUMMARY_PROMPT }, { role: 'user', content: text }] };
+                : cfg.summaryProtocol === 'anthropic'
+                  ? { model: cfg.summaryModel, stream: false, max_tokens: 4096, system: SUMMARY_PROMPT,
+                      messages: [{ role: 'user', content: text }] }
+                  : { model: cfg.summaryModel, stream: false, max_tokens: 4096,
+                      messages: [{ role: 'system', content: SUMMARY_PROMPT }, { role: 'user', content: text }] };
+              const headers = { 'content-type': 'application/json' };
+              if (cfg.summaryProtocol === 'anthropic') {
+                headers['x-api-key'] = cfg.apiKey;
+                headers['anthropic-version'] = '2023-06-01';
+                // Relays and the Magpie gateway commonly accept Bearer too.
+                if (cfg.magpieGateway) headers.authorization = `Bearer ${cfg.apiKey}`;
+              } else headers.authorization = `Bearer ${cfg.apiKey}`;
               const response = await transport(cfg.endpoint, {
                 method: 'POST', redirect: 'error', signal: controller.signal,
-                headers: { 'content-type': 'application/json', authorization: `Bearer ${cfg.apiKey}` },
-                body: JSON.stringify(payload),
+                headers, body: JSON.stringify(payload),
               });
               return readSummary(response, controller.signal, cfg.summaryProtocol);
             })();

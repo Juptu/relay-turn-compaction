@@ -1,6 +1,6 @@
 {
   "name": "xingchi-turn-compaction",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Experimental Magpie/DSH plugin for relay-station long-task history compaction, adapted for Xingchi and OmniAi (中转站长任务历史压缩，适配星驰、OmniAi；百轮续接尝试，不保证解除服务端限制).",
   "type": "module",
   "license": "MIT",

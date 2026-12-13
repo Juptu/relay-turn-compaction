@@ -48,7 +48,7 @@ test('tool, function, multimodal, incremental, unknown shapes and mid-history in
     { role: 'tool', content: 'result', tool_call_id: 't' },
     { role: 'assistant', content: '', tool_calls: [] },
     { role: 'assistant', content: '', function_call: {} },
-    { role: 'user', content: [{ type: 'text', text: 'multi' }] },
+    { role: 'user', content: [{ type: 'image_url', image_url: { url: 'data:...' } }] },
     { role: 'assistant', content: 'hidden', reasoning_content: 'opaque' },
     { role: 'user', content: 'named', name: 'named' },
     { role: 'system', content: 'new instruction' },
@@ -146,7 +146,7 @@ test('Magpie gateway Responses summary uses local gateway credentials and parses
 
 test('Magpie gateway mode rejects non-loopback hosts and unsupported summary protocols', async () => {
   let calls = 0; const hook = createHook({ env: { MAGPIE_SUMMARY_GATEWAY_KEY: 'gateway-key-only' }, fetch: async () => { calls++; return new Response('{}'); } });
-  for (const patch of [{ summaryBaseUrl: 'https://remote.example/v1' }, { summaryBaseUrl: 'http://10.0.0.1:3425/v1' }, { summaryProtocol: 'chat' }, { summaryModel: 'other/gpt' }, { models: ['other/gpt'] }]) {
+  for (const patch of [{ summaryBaseUrl: 'https://remote.example/v1' }, { summaryBaseUrl: 'http://10.0.0.1:3425/v1' }, { summaryProtocol: 'bogus' }, { summaryModel: 'other/gpt' }, { models: ['other/gpt'] }]) {
     const opts = { ...options, summaryBaseUrl: 'http://127.0.0.1:3425/v1', summaryModel: 'imported-3/gpt-6.1-sol', apiKeyEnv: 'MAGPIE_SUMMARY_GATEWAY_KEY', summaryProtocol: 'responses', magpieGateway: true, gatewayProvider: 'imported-3', directSummaryEndpoint: false, ...patch };
     const request = body(); request.model = opts.models[0];
     assert.equal(await hook(request, context({ model: opts.models[0], options: opts })), undefined);
@@ -255,4 +255,84 @@ test('provider add, manual id rename and delete are picked up without restart', 
     await writeFile(path, JSON.stringify({ providers: [] }));
     assert.deepEqual(detect(options), []);
   } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('Anthropic Messages ingress compacts text blocks and preserves system/tools', async () => {
+  let sent;
+  const hook = setup(async (url, init) => {
+    sent = { url, init, body: JSON.parse(init.body) };
+    return new Response(JSON.stringify({
+      type: 'message', role: 'assistant', stop_reason: 'end_turn',
+      content: [{ type: 'text', text: 'Anthropic summary.' }],
+    }));
+  });
+  const messages = [];
+  for (let i = 1; i <= 95; i++) {
+    messages.push({ role: 'user', content: [{ type: 'text', text: `question ${i}` }] });
+    messages.push({ role: 'assistant', content: [{ type: 'text', text: `answer ${i}` }] });
+  }
+  messages.push({ role: 'user', content: 'latest task' });
+  const request = {
+    model: 'allowed', max_tokens: 4096, stream: true,
+    system: [{ type: 'text', text: 'keep system' }],
+    tools: [{ name: 'future_tool', input_schema: { type: 'object' } }],
+    messages,
+  };
+  const before = structuredClone(request);
+  const out = await hook(request, context({
+    protocol: 'anthropic', path: '/v1/messages',
+    options: { ...options, summaryBaseUrl: 'https://summary.example', summaryProtocol: 'anthropic' },
+  }));
+  assert.deepEqual(request, before);
+  assert.equal(sent.url, 'https://summary.example/v1/messages');
+  assert.equal(sent.init.headers['x-api-key'], 'fake-secret');
+  assert.equal(sent.init.headers['anthropic-version'], '2023-06-01');
+  assert.match(sent.body.system, /Summarize the supplied conversation data/);
+  assert.match(sent.body.messages[0].content, /answer 83/);
+  assert.equal(out.messages.filter(m => m.role === 'assistant').length, 12);
+  assert.equal(out.messages[0].role, 'user');
+  assert.match(out.messages[0].content[0].text, /Anthropic summary/);
+  assert.match(out.messages[0].content[1].text, /question 84/);
+  assert.deepEqual(out.system, before.system);
+  assert.deepEqual(out.tools, before.tools);
+  assert.equal(out.max_tokens, 4096);
+
+  // Tool blocks are not plain text: pass through untouched.
+  const toolRequest = structuredClone(request);
+  toolRequest.messages.splice(20, 0, { role: 'assistant', content: [{ type: 'tool_use', id: 't1', name: 'x', input: {} }] });
+  assert.equal(await hook(toolRequest, context({
+    protocol: 'anthropic', path: '/v1/messages',
+    options: { ...options, summaryProtocol: 'anthropic' },
+  })), undefined);
+});
+
+test('summary protocol can be Chat, Responses or Anthropic in gateway mode', async () => {
+  const replies = {
+    chat: () => good(),
+    responses: () => new Response(JSON.stringify({ status: 'completed', output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'Responses summary.' }] }] })),
+    anthropic: () => new Response(JSON.stringify({ type: 'message', role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text: 'Anthropic summary.' }] })),
+  };
+  const endpoints = {
+    chat: 'http://127.0.0.1:3425/v1/chat/completions',
+    responses: 'http://127.0.0.1:3425/v1/responses',
+    anthropic: 'http://127.0.0.1:3425/v1/messages',
+  };
+  for (const protocol of ['chat', 'responses', 'anthropic']) {
+    let sent;
+    const hook = createHook({
+      env: { MAGPIE_SUMMARY_GATEWAY_KEY: 'gateway-key-only' },
+      fetch: async (url, init) => { sent = { url, init }; return replies[protocol](); },
+    });
+    const opts = { ...options, models: ['relay/model'], summaryBaseUrl: 'http://127.0.0.1:3425/v1',
+      summaryModel: 'relay/model', apiKeyEnv: 'MAGPIE_SUMMARY_GATEWAY_KEY',
+      summaryProtocol: protocol, magpieGateway: true, gatewayProvider: 'relay', directSummaryEndpoint: false };
+    const request = body(); request.model = 'relay/model';
+    const out = await hook(request, context({ model: 'relay/model', options: opts }));
+    assert.ok(out, protocol);
+    assert.equal(sent.url, endpoints[protocol]);
+    if (protocol === 'anthropic') {
+      assert.equal(sent.init.headers['x-api-key'], 'gateway-key-only');
+      assert.equal(sent.init.headers.authorization, 'Bearer gateway-key-only');
+    }
+  }
 });

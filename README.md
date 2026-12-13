@@ -1,7 +1,8 @@
 # 喜鹊星驰长任务压缩 · 双宿主公开实验版
 
-**v0.2.1 · MIT · Juptu · npm 包名更正准备中。** 仓库：[Juptu/xingchi-turn-compaction](https://github.com/Juptu/xingchi-turn-compaction)。这是社区实验项目，不是 xingchi·API站、DSH 或 Magpie 的官方插件、官方推荐或配额扩容工具。
-发布到 npm 后，可使用 `magpie plugin add npm:xingchi-turn-compaction` 安装。新包发布前请继续使用 GitHub 或本地路径。旧包 `magpie-turn-compaction@0.2.0` 已发布。
+**v0.2.1 · MIT · Juptu · npm 已发布；Magpie 市场收录 PR 待审核。** 仓库：[Juptu/xingchi-turn-compaction](https://github.com/Juptu/xingchi-turn-compaction)。这是社区实验项目，不是 xingchi·API站、DSH 或 Magpie 的官方插件、官方推荐或配额扩容工具。
+现可使用 `magpie plugin add npm:xingchi-turn-compaction` 安装。旧包 `magpie-turn-compaction@0.2.0` 保持不变；新包 `xingchi-turn-compaction@0.2.1` 已发布。
+GitHub 仓库的 `magpie-plugin` topic 只是**非官方 GitHub 插件发现**方式，不代表已进入 Magpie 官方推荐列表。npm 发布也不自动代表官方市场收录；市场收录 PR [#2435](https://github.com/magpie-community/plugins/pull/2435) 尚待维护者审核与合并。
 
 GitHub 仓库的 `magpie-plugin` topic 只是**非官方 GitHub 插件发现**方式，不代表已进入 Magpie 官方推荐列表。npm 发布也不自动代表官方市场收录。
 

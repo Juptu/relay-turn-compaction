@@ -412,3 +412,32 @@ test('Anthropic tool_use/tool_result history compacts and keeps pairs intact', a
     for (const b of m.content) if (b.type === 'tool_result') assert.ok(useIds.has(b.tool_use_id));
   }
 });
+
+test('Gemini generateContent history with function calls compacts', async () => {
+  let sent;
+  const hook = setup(async (url, init) => {
+    sent = { url, init, body: JSON.parse(init.body) };
+    return new Response(JSON.stringify({
+      candidates: [{ finishReason: 'STOP', content: { role: 'model', parts: [{ text: 'Gemini summary.' }] } }],
+    }));
+  });
+  const contents = [{ role: 'user', parts: [{ text: 'task' }] }];
+  for (let i = 1; i <= 50; i++) {
+    contents.push({ role: 'model', parts: [{ functionCall: { name: 'read', args: { path: `f${i}` } } }] });
+    contents.push({ role: 'user', parts: [{ functionResponse: { name: 'read', response: { result: `result ${i}` } } }] });
+  }
+  contents.push({ role: 'user', parts: [{ text: 'continue' }] });
+  const request = { systemInstruction: { parts: [{ text: 'sys' }] }, contents };
+  const out = await hook(request, context({
+    protocol: 'gemini', path: '/v1beta/models/allowed:generateContent',
+    options: { ...options, summaryBaseUrl: 'https://summary.example', summaryProtocol: 'gemini' },
+  }));
+  assert.ok(out);
+  assert.equal(sent.url, 'https://summary.example/v1beta/models/summary-model:generateContent');
+  assert.equal(sent.init.headers['x-goog-api-key'], 'fake-secret');
+  assert.deepEqual(out.systemInstruction, request.systemInstruction);
+  assert.equal(out.contents[0].role, 'user');
+  assert.match(out.contents[0].parts[0].text, /Gemini summary/);
+  const tail = out.contents.slice(1);
+  assert.ok(!tail[0].parts.some(part => part.functionResponse));
+});

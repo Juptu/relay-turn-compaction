@@ -1,7 +1,7 @@
 # 喜鹊星驰长任务压缩 · 双宿主公开实验版
 
-**v0.2.0 · MIT · Juptu · npm 与 Magpie 社区插件目录发布准备中。** 仓库：[Juptu/xingchi-turn-compaction](https://github.com/Juptu/xingchi-turn-compaction)。这是社区实验项目，不是 xingchi·API站、DSH 或 Magpie 的官方插件、官方推荐或配额扩容工具。
-发布到 npm 后，可使用 `magpie plugin add npm:magpie-turn-compaction` 安装；发布完成前请继续使用 GitHub 或本地路径安装。
+**v0.2.1 · MIT · Juptu · npm 包名更正准备中。** 仓库：[Juptu/xingchi-turn-compaction](https://github.com/Juptu/xingchi-turn-compaction)。这是社区实验项目，不是 xingchi·API站、DSH 或 Magpie 的官方插件、官方推荐或配额扩容工具。
+发布到 npm 后，可使用 `magpie plugin add npm:xingchi-turn-compaction` 安装。新包发布前请继续使用 GitHub 或本地路径。旧包 `magpie-turn-compaction@0.2.0` 已发布。
 
 GitHub 仓库的 `magpie-plugin` topic 只是**非官方 GitHub 插件发现**方式，不代表已进入 Magpie 官方推荐列表。npm 发布也不自动代表官方市场收录。
 
@@ -12,7 +12,7 @@ GitHub 仓库的 `magpie-plugin` topic 只是**非官方 GitHub 插件发现**�
 | 入口 | 安装对象 | 压缩发生在哪里 | 历史是否持久化 |
 | --- | --- | --- | --- |
 | **DSH 原生插件** | [dsh 子包](dsh/package.json)，`@juptu/dsh-turn-compaction` | DSH 官方 compaction 引擎，在会话可见历史达到阈值前处理 | 摘要写入 DSH 会话事件/压缩记录；保留原始日志及工具配对 |
-| **Magpie 请求 Hook** | [根包](package.json)，`magpie-turn-compaction` | 仅改写发给上游的、符合条件的 Chat Completions 请求；摘要可走直接 Chat 接口或通过本机喜鹊网关走 Responses API | **不写回客户端历史**；只使用会话隔离的有界内存 TTL 缓存，重启丢失 |
+| **Magpie 请求 Hook** | [根包](package.json)，`xingchi-turn-compaction` | 仅改写发给上游的、符合条件的 Chat Completions 请求；摘要可走直接 Chat 接口或通过本机喜鹊网关走 Responses API | **不写回客户端历史**；只使用会话隔离的有界内存 TTL 缓存，重启丢失 |
 
 两者都通过模型生成摘要，**有损、增加调用费用，也可能失败**。缩短请求历史不等于改变账号额度或解除服务端限制，尤其**不保证解决星驰按服务端状态累计计数的轮数上限**。
 
@@ -55,7 +55,7 @@ magpie plugin add ./xingchi-turn-compaction
 
 Windows 请使用对应的实际本地路径。安装后按你的 Magpie 版本在插件配置中编辑 options。安装语法与最低宿主要求应以所用版本的 `magpie plugin add --help` 为准。
 
-GitHub 仓库的 `magpie-plugin` topic 只是**非官方 GitHub 插件发现**方式，不代表已进入 Magpie 官方推荐列表。npm 发布也不自动代表官方市场收录。npm 发布后可使用 `magpie plugin add npm:magpie-turn-compaction` 安装。
+GitHub 仓库的 `magpie-plugin` topic 是非官方发现方式，不代表 Magpie 官方推荐。安装 npm 包请运行 `magpie plugin add npm:xingchi-turn-compaction`。旧包 `magpie-turn-compaction@0.2.0` 仍可用。
 
 ### 默认关闭；启用须显式确认外发
 

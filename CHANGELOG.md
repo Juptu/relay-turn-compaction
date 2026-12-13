@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1 — npm 包名更正
+
+- 根 npm 包更名为 `xingchi-turn-compaction`，与仓库及项目主题一致；Magpie 安装 spec 随之调整。
+- `magpie-turn-compaction@0.2.0` 已作为旧包名发布；新名称使用独立 npm 包和版本号。
+
 ## 0.2.0 — Responses 与喜鹊网关支持
 
 - 增加 OpenAI Responses 无状态纯文本历史压缩，以及 Chat/Responses 摘要协议配置。

@@ -110,9 +110,9 @@ export function createPolicy(config, deps) {
       const { agent, failure, signal, turn, step } = payload;
       const marker = `${turn}:${step}`;
       const isLimit = /session_turn_limit_exceeded|This conversation has reached \d+ model turns|当前会话模型已回复\s*\d+\s*轮/i.test(`${failure.code ?? ''} ${failure.message ?? ''}`);
-      const route = deps.route?.(agent, payload.provider);
-      if (!matchRoute(config.routes, route)
-        || !isLimit || signal.aborted || retried.get(agent) === marker) return next();
+      // A turn-limit error is proof this route needs compaction, even if it
+      // is not in the configured routes (provider/model naming varies).
+      if (!isLimit || signal.aborted || retried.get(agent) === marker) return next();
       retried.set(agent, marker);
       try {
         await compact(agent, signal);

@@ -93,7 +93,7 @@ test('large histories are compacted in bounded summary requests', async () => {
   assert.equal(nodes.filter(n => n.kind === 'assistant/message').length, 12);
 });
 
-test('error recovery checks route and preserves the original failure when summary fails', async () => {
+test('error recovery preserves the original failure when summary fails', async () => {
   let calls = 0, warns = 0;
   const agent = { session: {} }, payload = { agent, turn: 1, step: 1, provider: route.provider, failure: { code: 'session_turn_limit_exceeded', message: 'limit' }, signal };
   const deps = { read: () => fixture(105), route: () => route, balancedBefore: () => true, balancedAfter: () => true, async compact() { calls++; throw Error('summary unavailable'); }, warn() { warns++; } };
@@ -102,9 +102,10 @@ test('error recovery checks route and preserves the original failure when summar
   assert.equal(await policy.requestError(payload, async () => original), original);
   assert.equal(await policy.requestError(payload, async () => original), original);
   assert.equal(calls, 1); assert.equal(warns, 1);
-  const unrelated = createPolicy(config, { ...deps, route: () => ({ provider: 'other', model: route.model }) });
+  // Turn-limit error alone authorizes recovery, route naming need not match.
+  const unrelated = createPolicy(config, { ...deps, route: () => ({ provider: 'other', model: 'whatever' }) });
   assert.equal(await unrelated.requestError(payload, async () => original), original);
-  assert.equal(calls, 1);
+  assert.equal(calls, 2);
 });
 
 test('configuration rejects impossible retention and unsupported fields', () => {

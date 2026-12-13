@@ -217,3 +217,22 @@ test('backend no-op segment retries smaller instead of failing the turn', async 
   assert.ok(calls >= 2);
   assert.ok(unitCount(nodes) <= 24);
 });
+
+
+test('summary-not-smaller rejection retries another segment size', async () => {
+  let nodes = fixture(60), calls = 0;
+  const policy = createPolicy(config, {
+    read: () => nodes, balancedBefore: () => true, balancedAfter: () => true,
+    async compact(start, end) {
+      calls++;
+      if (calls === 1) throw new Error('summary is not smaller than the shadowed content (1258 estimated framed tokens >= 1252)');
+      nodes = foldNodes(nodes, { seq: 30000 + calls, type: 'user/message', surfaceOp: { op: 'replace', startSeq: start, endSeq: end } });
+      return { shadowedSeqs: [1] };
+    },
+  });
+  const decision = { accepted: true };
+  assert.equal(await policy.preStep(
+    { agent: { session: {} }, modelSelection: route, signal }, async () => decision), decision);
+  assert.ok(calls >= 2);
+  assert.ok(unitCount(nodes) <= 24);
+});

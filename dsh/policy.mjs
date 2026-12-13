@@ -185,23 +185,39 @@ export function createPolicy(config, deps) {
   const retried = new WeakMap();
   async function compactOnce(agent, signal) {
     signal.throwIfAborted();
-    // The compaction backend can no-op on a range (e.g. its summary request
-    // failed upstream). Retry with progressively smaller segments before
-    // giving up, and report counts so the failure is diagnosable.
+    // The compaction backend can no-op or reject a segment: its summary
+    // request may fail upstream, or the summary may not be smaller than a
+    // short segment ("summary is not smaller than the shadowed content").
+    // Try a larger segment first (better summary/content ratio), then
+    // progressively smaller ones, instead of failing the turn.
+    const attempts = [
+      { segmentUnits: 95, retainUnits: Math.min(config.retainUnits, 12) },
+      { segmentUnits: 80, retainUnits: config.retainUnits },
+      { segmentUnits: 60, retainUnits: config.retainUnits },
+      { segmentUnits: 40, retainUnits: config.retainUnits },
+    ];
     let last = '';
-    for (const segmentUnits of [80, 40, 20]) {
+    for (const attempt of attempts) {
       const before = deps.read(agent.session);
       const range = selectRange(before, config.retainAssistantMessages,
         seq => deps.balancedBefore(agent.session, seq), seq => deps.balancedAfter(agent.session, seq),
-        config.retainUnits, segmentUnits);
+        attempt.retainUnits, attempt.segmentUnits);
       if (!range) throw new Error('turn compaction: no safe range; refusing to send an over-limit request');
-      const result = await deps.compact(range.start, range.end, agent, signal);
+      let result;
+      try {
+        result = await deps.compact(range.start, range.end, agent, signal);
+      } catch (error) {
+        if (!/summary is not smaller|no durable reduction/i.test(error.message)) throw error;
+        last = `${error.message} (segment cap ${attempt.segmentUnits})`;
+        deps.warn?.(`turn compaction: segment rejected (${last}); trying another size`);
+        continue;
+      }
       signal.throwIfAborted();
       const after = deps.read(agent.session);
       if (unitCount(after) < unitCount(before)) return;
       last = `units ${unitCount(before)}->${unitCount(after)}, `
-        + `shadowed ${result?.shadowedSeqs?.length ?? 'unknown'} nodes, segment cap ${segmentUnits}`;
-      deps.warn?.(`turn compaction: segment made no durable reduction (${last}); retrying smaller`);
+        + `shadowed ${result?.shadowedSeqs?.length ?? 'unknown'} nodes, segment cap ${attempt.segmentUnits}`;
+      deps.warn?.(`turn compaction: segment made no durable reduction (${last}); trying another size`);
     }
     throw new Error(`turn compaction: no durable reduction was committed (${last})`);
   }

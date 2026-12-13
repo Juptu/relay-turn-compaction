@@ -114,6 +114,7 @@ export async function apply(ctx, input) {
     async compact(start, end, agent, signal) {
       const result = await ctx.compaction.compactRegion(start, end, agent, signal);
       ctx.logger.info(`turn budget compaction: ${agent.session.id}; shadowed ${result.shadowedSeqs.length} nodes`);
+      return result;
     },
   });
   ctx.on('agent/pre-step', policy.preStep);

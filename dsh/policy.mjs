@@ -149,7 +149,7 @@ export function foldNodes(nodes, event) {
   return [...nodes.slice(0, start), node, ...nodes.slice(end + 1)];
 }
 
-export function selectRange(nodes, retain, balancedBefore, balancedAfter, retainUnits = 24) {
+export function selectRange(nodes, retain, balancedBefore, balancedAfter, retainUnits = 24, segmentUnits = 80) {
   const first = nodes[0]?.kind === 'system/message' ? 1 : 0;
   const assistants = nodes.filter(n => n.kind === 'assistant/message').length;
   if (assistants <= retain && unitCount(nodes) <= retainUnits) return null;
@@ -172,7 +172,7 @@ export function selectRange(nodes, retain, balancedBefore, balancedAfter, retain
   let units = 0, cap = keep;
   for (let i = first; i < keep; i++) {
     if (nodes[i].kind === 'assistant/message' || nodes[i].kind === 'tool/result') units++;
-    if (units > 80) { cap = i; break; }
+    if (units > segmentUnits) { cap = i; break; }
   }
   if (cap < keep) {
     keep = cap;
@@ -186,16 +186,27 @@ export function createPolicy(config, deps) {
   const retried = new WeakMap();
   async function compactOnce(agent, signal) {
     signal.throwIfAborted();
-    const before = deps.read(agent.session);
-    const range = selectRange(before, config.retainAssistantMessages,
-      seq => deps.balancedBefore(agent.session, seq), seq => deps.balancedAfter(agent.session, seq),
-      config.retainUnits);
-    if (!range) throw new Error('turn compaction: no safe range; refusing to send an over-limit request');
-    await deps.compact(range.start, range.end, agent, signal);
-    signal.throwIfAborted();
-    const after = deps.read(agent.session);
-    if (unitCount(after) >= unitCount(before)) throw new Error('turn compaction: no durable reduction was committed');
+    // The compaction backend can no-op on a range (e.g. its summary request
+    // failed upstream). Retry with progressively smaller segments before
+    // giving up, and report counts so the failure is diagnosable.
+    let last = '';
+    for (const segmentUnits of [80, 40, 20]) {
+      const before = deps.read(agent.session);
+      const range = selectRange(before, config.retainAssistantMessages,
+        seq => deps.balancedBefore(agent.session, seq), seq => deps.balancedAfter(agent.session, seq),
+        config.retainUnits, segmentUnits);
+      if (!range) throw new Error('turn compaction: no safe range; refusing to send an over-limit request');
+      const result = await deps.compact(range.start, range.end, agent, signal);
+      signal.throwIfAborted();
+      const after = deps.read(agent.session);
+      if (unitCount(after) < unitCount(before)) return;
+      last = `units ${unitCount(before)}->${unitCount(after)}, `
+        + `shadowed ${result?.shadowedSeqs?.length ?? 'unknown'} nodes, segment cap ${segmentUnits}`;
+      deps.warn?.(`turn compaction: segment made no durable reduction (${last}); retrying smaller`);
+    }
+    throw new Error(`turn compaction: no durable reduction was committed (${last})`);
   }
+
   async function compact(agent, signal) {
     for (let attempts = 0; attempts < 32; attempts++) {
       await compactOnce(agent, signal);

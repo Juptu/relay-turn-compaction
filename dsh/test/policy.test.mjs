@@ -197,3 +197,23 @@ test('tool-heavy session with few replies still finds a safe range', async () =>
   assert.ok(calls >= 1);
   assert.ok(unitCount(nodes) <= 24);
 });
+
+
+test('backend no-op segment retries smaller instead of failing the turn', async () => {
+  let nodes = fixture(60), calls = 0;
+  const policy = createPolicy(config, {
+    read: () => nodes, balancedBefore: () => true, balancedAfter: () => true,
+    async compact(start, end) {
+      calls++;
+      if (calls === 1) return { shadowedSeqs: [] }; // backend no-op
+      const before = nodes.length;
+      nodes = foldNodes(nodes, { seq: 20000 + calls, type: 'user/message', surfaceOp: { op: 'replace', startSeq: start, endSeq: end } });
+      return { shadowedSeqs: Array(before - nodes.length + 1) };
+    },
+  });
+  const decision = { accepted: true };
+  assert.equal(await policy.preStep(
+    { agent: { session: {} }, modelSelection: route, signal }, async () => decision), decision);
+  assert.ok(calls >= 2);
+  assert.ok(unitCount(nodes) <= 24);
+});

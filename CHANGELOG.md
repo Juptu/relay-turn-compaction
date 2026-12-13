@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 — 统一命名 relay-turn-compaction（待发布）
+## 0.3.0 — 统一命名 relay-turn-compaction（已发布）
 
 - npm 根包由 `xingchi-turn-compaction` 更名为 **`relay-turn-compaction`**，与 GitHub 仓库同名；喜鹊显示名改为 Relay Turn Compaction（中转站轮数压缩）。旧包停更。
 - DSH 子包保留 `@juppt/dsh-turn-compaction`（npm 作用域规则）。

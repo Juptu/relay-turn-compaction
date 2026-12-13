@@ -1,12 +1,12 @@
 # 中转站轮数压缩（适配星驰、OmniAi）· DSH 原生入口
 
-`@juppt/dsh-turn-compaction` **v0.1.4 · MIT · 公开实验版**。本目录是独立 DSH bundle；仓库根目录是另一个宿主 Magpie 的请求 Hook 包，不能代替本包安装。
+`@juppt/dsh-turn-compaction` **v0.1.5 · MIT · 公开实验版**。本目录是独立 DSH bundle；仓库根目录是另一个宿主 Magpie 的请求 Hook 包，不能代替本包安装。
 
 ## 安装本子包，不是根包
 
 npm 包 `@juppt/dsh-turn-compaction` 已发布，可在 DSH 插件市场搜索安装；也可下载或克隆 [Juptu/relay-turn-compaction](https://github.com/Juptu/relay-turn-compaction)，在 DSH 插件管理器的本地包/文件夹安装入口中选择克隆目录下的 **`dsh` 文件夹**。
 
-声明兼容 DSH `>=0.2.2-rc.5 <0.3.0-0`；已在 DSH `0.2.2-rc.5` 的实际运行时验证。使用本地链接安装期间请勿删除或移动目录；已有本地安装不会自动被迁移或替换。避免同时启用旧本地包与本包。
+声明兼容 DSH `>=0.2.2-rc.5 <0.4.0-0`；已在 DSH `0.2.2-rc.5` 的实际运行时验证。使用本地链接安装期间请勿删除或移动目录；已有本地安装不会自动被迁移或替换。避免同时启用旧本地包与本包。
 
 ## 策略：默认 85 单元触发，不改原来的工具配对与持久化路径
 

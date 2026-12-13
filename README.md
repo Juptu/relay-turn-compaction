@@ -33,7 +33,7 @@ GitHub 仓库的 `magpie-plugin` topic 只是**非官方 GitHub 插件发现**�
 
 1. 下载/克隆本仓库，保留目录结构。
 2. 在 DSH 插件管理器中使用本地包/文件夹安装入口，选择克隆目录下的 **`dsh` 文件夹**，即包含 [DSH 清单](dsh/package.json) 的目录。**不要选择仓库根目录**：根包是 Magpie 包，不是 DSH bundle。
-3. 检查包名为 `@juppt/dsh-turn-compaction`，阅读权限、版本兼容与摘要成本后再启用。当前声明兼容 DSH `>=0.2.2-rc.5 <0.3.0-0`，实际 runtime 验证版本为 `0.2.2-rc.5`。
+3. 检查包名为 `@juppt/dsh-turn-compaction`，阅读权限、版本兼容与摘要成本后再启用。当前声明兼容 DSH `>=0.2.2-rc.5 <0.4.0-0`，实际 runtime 验证版本为 `0.2.2-rc.5`。
 
 本文不臆造 DSH 安装 CLI 命令。若使用本地链接安装，使用期间不要删除或移动克隆目录。已有本地安装不会被本仓库自动替换；也不要在旧包仍启用时重复启用新包。
 
@@ -168,4 +168,4 @@ ELECTRON_RUN_AS_NODE=1 "$DSH_NODE_EXECUTABLE" dsh/test/runtime.mjs
 
 ## 4. 发布状态与许可证
 
-公开实验版：Magpie 包 `xingchi-turn-compaction@0.2.2`（npm 已发布），DSH 子包 `@juppt/dsh-turn-compaction@0.1.4`（npm 已发布）。安装、启用和升级均需你主动执行；仓库不会修改你的 DSH 安装目录或现有本地插件。变更见 [CHANGELOG](CHANGELOG.md)，许可证见 [MIT License](LICENSE)。
+公开实验版：Magpie 包 `xingchi-turn-compaction@0.2.2`（npm 已发布），DSH 子包 `@juppt/dsh-turn-compaction@0.1.5`（npm 已发布）。安装、启用和升级均需你主动执行；仓库不会修改你的 DSH 安装目录或现有本地插件。变更见 [CHANGELOG](CHANGELOG.md)，许可证见 [MIT License](LICENSE)。

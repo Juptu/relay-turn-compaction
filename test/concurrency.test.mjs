@@ -8,7 +8,7 @@ const ctx = { model: 'm', protocol: 'chat', path: '/v1/chat/completions', option
 
 test('immediate post-call cancellation never launches transport or leaks an unhandled rejection', async () => {
   let started = 0;
-  const hook = createHook({ env: { KEY: 'fixture' }, fetch: async () => { started++; throw Error('must not run'); } });
+  const hook = createHook({ log: () => {}, env: { KEY: 'fixture' }, fetch: async () => { started++; throw Error('must not run'); } });
   const c = new AbortController();
   const call = hook(body, { ...ctx, signal: c.signal });
   c.abort();
@@ -17,16 +17,20 @@ test('immediate post-call cancellation never launches transport or leaks an unha
   assert.equal(started, 0);
 });
 
-test('failed HTTP responses cancel unread streams before freeing request capacity', async () => {
+test('failed HTTP responses cancel unread streams and fall back to local flatten', async () => {
   let cancelled = 0;
-  const hook = createHook({ env: { KEY: 'fixture' }, timeoutMs: 15, fetch: async () => new Response(new ReadableStream({ cancel() { cancelled++; } }), { status: 500 }) });
-  for (let n = 0; n < 12; n++) assert.equal(await hook(body, ctx), undefined);
+  const hook = createHook({ log: () => {}, env: { KEY: 'fixture' }, timeoutMs: 15, fetch: async () => new Response(new ReadableStream({ cancel() { cancelled++; } }), { status: 500 }) });
+  for (let n = 0; n < 12; n++) {
+    const out = await hook(body, ctx);
+    assert.equal(out.messages.filter(m => m.role === 'assistant').length, 12);
+    assert.match(out.messages[0].content, /Archived earlier conversation/);
+  }
   assert.equal(cancelled, 12);
 });
 
 test('anonymous calls count toward the eight-job bound and capacity returns after abort', async () => {
   let started = 0;
-  const hook = createHook({ env: { KEY: 'fixture' }, timeoutMs: 1000, fetch: async (_url, { signal }) => { started++; return new Promise((_r, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true })); } });
+  const hook = createHook({ log: () => {}, env: { KEY: 'fixture' }, timeoutMs: 1000, fetch: async (_url, { signal }) => { started++; return new Promise((_r, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true })); } });
   const controllers = Array.from({ length: 9 }, () => new AbortController());
   const calls = controllers.map(c => hook(body, { ...ctx, signal: c.signal }));
   await new Promise(r => setImmediate(r));

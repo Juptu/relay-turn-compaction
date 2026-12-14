@@ -1,6 +1,6 @@
 {
   "name": "relay-turn-compaction",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "Relay Turn Compaction: Magpie hook + DSH plugin that compacts long conversation history for relay stations with session turn limits (Xingchi, King). Chat/Responses/Anthropic/Gemini, tool-call history included.",
   "type": "module",
   "license": "MIT",
@@ -57,7 +57,8 @@
       ],
       "autoDetectMagpieProviders": true,
       "magpieProvidersPath": "",
-      "mode": "flatten"
+      "mode": "flatten",
+      "logFailures": true
     }
   }
 }

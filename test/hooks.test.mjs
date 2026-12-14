@@ -11,7 +11,13 @@ function body(n = 95) {
   return { model: 'allowed', stream: true, tools: [{ type: 'function', function: { name: 'future_tool' } }], messages };
 }
 const good = () => new Response(JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'Decisions and current task.' }, finish_reason: 'stop' }] }), { headers: { 'content-type': 'application/json' } });
-function setup(fetch = async () => good(), extra = {}) { return createHook({ fetch, env: { TEST_SUMMARY_KEY: 'fake-secret' }, ...extra }); }
+function setup(fetch = async () => good(), extra = {}) { return createHook({ fetch, env: { TEST_SUMMARY_KEY: 'fake-secret' }, log: () => {}, ...extra }); }
+function assertArchive(out) {
+  assert.ok(out);
+  assert.equal(out.messages.filter(m => m.role === 'assistant').length, 12);
+  assert.match(out.messages[2].content, /Archived earlier conversation/);
+  assert.match(out.messages[2].content, /answer 83/);
+}
 
 test('95 replies become a user summary and 12 replies without mutating input or tools', async () => {
   let sent;
@@ -32,22 +38,25 @@ test('95 replies become a user summary and 12 replies without mutating input or 
   assert.doesNotMatch(sent.body.messages[1].content, /answer 84|latest task|fake-secret/);
 });
 
-test('84 units, disabled, missing required fields, disallowed model and unsupported protocol are no-ops', async () => {
+test('84 units, disabled, empty model selection, disallowed model and unsupported protocol are no-ops; broken summary config flattens locally', async () => {
   let calls = 0; const hook = setup(async () => { calls++; return good(); });
   assert.equal(await hook(body(84), context()), undefined);
-  for (const patch of [{ enabled: false }, { models: [] }, { apiKeyEnv: '' }, { summaryModel: '' }, { directSummaryEndpoint: false }, { gatewayTimeoutMs: 1000 }, { summaryBaseUrl: '' }]) {
+  for (const patch of [{ enabled: false }, { models: [] }]) {
     assert.equal(await hook(body(), context({ options: { ...options, ...patch } })), undefined);
+  }
+  // Summary layer broken but basic config usable: no summary request is sent,
+  // the over-limit history is folded locally instead of passing through.
+  for (const patch of [{ apiKeyEnv: '' }, { summaryModel: '' }, { directSummaryEndpoint: false }, { gatewayTimeoutMs: 1000 }, { summaryBaseUrl: '' }]) {
+    assertArchive(await hook(body(), context({ options: { ...options, ...patch } })));
   }
   for (const patch of [{ options: undefined }, { model: 'other' }, { protocol: 'responses' }, { path: '/v1/responses' }]) assert.equal(await hook(body(), context(patch)), undefined);
   assert.equal(calls, 0);
 });
 
-test('multimodal, incremental, unknown shapes and mid-history instructions pass through', async () => {
+test('multimodal, stateful and mid-history instructions pass through; reasoning fields compress and unknown text shapes flatten', async () => {
   let calls = 0; const hook = setup(async () => { calls++; return good(); });
   for (const message of [
     { role: 'user', content: [{ type: 'image_url', image_url: { url: 'data:...' } }] },
-    { role: 'assistant', content: 'hidden', reasoning_content: 'opaque' },
-    { role: 'user', content: 'named', name: 'named' },
     { role: 'system', content: 'new instruction' },
   ]) {
     const b = body(); b.messages.splice(20, 0, message); const before = structuredClone(b);
@@ -55,20 +64,32 @@ test('multimodal, incremental, unknown shapes and mid-history instructions pass 
   }
   const b = body(); b.previous_response_id = 'resp_1'; assert.equal(await hook(b, context()), undefined);
   assert.equal(calls, 0);
+  // Pi-style assistant reasoning_content no longer abandons the history.
+  const reasoning = body();
+  reasoning.messages.splice(20, 0, { role: 'assistant', content: 'visible', reasoning_content: 'opaque' });
+  const summarized = await hook(reasoning, context());
+  assert.ok(summarized); assert.equal(calls, 1);
+  // Unknown extra field on a plain-text message: generic lossless flatten.
+  const named = body();
+  named.messages.splice(20, 0, { role: 'user', content: 'named', name: 'named' });
+  const flattened = await hook(named, context());
+  assertArchive(flattened);
+  assert.match(flattened.messages[2].content, /named/);
+  assert.equal(calls, 1);
 });
 
-test('unsafe endpoints and missing key never send history', async () => {
+test('unsafe endpoints and missing key never send history; local flatten still applies', async () => {
   let calls = 0; const hook = setup(async () => { calls++; return good(); });
   for (const url of ['http://summary.example/v1', 'https://localhost/v1', 'https://127.0.0.1/v1', 'https://[::1]/v1', 'https://10.2.3.4/v1', 'https://192.168.1.1/v1', 'https://169.254.169.254/v1', 'https://fixture-user@summary.example/v1', 'https://summary.example/v1?key=x', 'https://foo.local/v1']) {
-    assert.equal(await hook(body(), context({ options: { ...options, summaryBaseUrl: url } })), undefined, url);
+    assertArchive(await hook(body(), context({ options: { ...options, summaryBaseUrl: url } })));
   }
-  assert.equal(await setup(async () => { calls++; return good(); }, { env: {} })(body(), context()), undefined);
+  assertArchive(await setup(async () => { calls++; return good(); }, { env: {} })(body(), context()));
   assert.equal(calls, 0);
 });
 
-test('errors, malformed/truncated/oversize summaries and pre-abort preserve the request', async () => {
+test('summary errors fall back to local flatten without mutating input; pre-abort passes through', async () => {
   for (const fetch of [async () => { throw Error('network'); }, async () => new Response('oops', { status: 500 }), async () => new Response('bad json'), async () => new Response(JSON.stringify({ choices: [{ message: { content: '' }, finish_reason: 'stop' }] })), async () => new Response(JSON.stringify({ choices: [{ message: { content: 'truncated' }, finish_reason: 'length' }] })), async () => new Response('x'.repeat(70000))]) {
-    const b = body(), before = structuredClone(b); assert.equal(await setup(fetch)(b, context()), undefined); assert.deepEqual(b, before);
+    const b = body(), before = structuredClone(b); assertArchive(await setup(fetch)(b, context())); assert.deepEqual(b, before);
   }
   let calls = 0; const ac = new AbortController(); ac.abort();
   assert.equal(await setup(async () => { calls++; return good(); })(body(), context({ signal: ac.signal })), undefined); assert.equal(calls, 0);
@@ -104,7 +125,7 @@ test('parallel same-prefix calls share work but aborting one caller leaves anoth
 
 test('internal deadline aborts stalled fetch; failures do not poison cache', async () => {
   let calls = 0; const hook = setup(async (_url, { signal }) => { calls++; if (calls === 1) return new Promise((_r, reject) => { signal.addEventListener('abort', () => reject(signal.reason), { once: true }); }); return good(); }, { timeoutMs: 15 });
-  assert.equal(await hook(body(), context()), undefined);
+  assertArchive(await hook(body(), context()));
   assert.ok(await hook(body(), context())); assert.equal(calls, 2);
 });
 
@@ -115,15 +136,15 @@ test('cached prefix can roll forward with another model summary, bounded source 
   assert.match(sources[1], /Decisions and current task/); assert.match(sources[1], /answer 166/); assert.doesNotMatch(sources[1], /answer 1"|answer 167/);
 });
 
-test('oversized uncached histories fail open without unbounded summary input', async () => {
+test('oversized uncached histories flatten locally without unbounded summary input', async () => {
   let calls = 0; const hook = setup(async () => { calls++; return good(); });
-  assert.equal(await hook(body(250), context()), undefined);
+  assertArchive(await hook(body(250), context()));
   const b = body(); b.messages[2].content = 'x'.repeat(270000);
-  assert.equal(await hook(b, context()), undefined); assert.equal(calls, 0);
+  assertArchive(await hook(b, context())); assert.equal(calls, 0);
 });
 test('Magpie gateway Responses summary uses local gateway credentials and parses output_text', async () => {
   let sent;
-  const hook = createHook({ env: { MAGPIE_SUMMARY_GATEWAY_KEY: 'gateway-key-only' }, fetch: async (url, init) => {
+  const hook = createHook({ log: () => {}, env: { MAGPIE_SUMMARY_GATEWAY_KEY: 'gateway-key-only' }, fetch: async (url, init) => {
     sent = { url, init, body: JSON.parse(init.body) };
     return new Response(JSON.stringify({ id: 'resp_summary', status: 'completed', output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'Gateway summary.' }] }] }));
   } });
@@ -141,12 +162,12 @@ test('Magpie gateway Responses summary uses local gateway credentials and parses
   assert.equal(await hook(sent.body, context({ model: 'imported-3/gpt-6.1-sol', protocol: 'responses', path: '/v1/responses', options: opts })), undefined);
 });
 
-test('Magpie gateway mode rejects non-loopback hosts and unsupported summary protocols', async () => {
-  let calls = 0; const hook = createHook({ env: { MAGPIE_SUMMARY_GATEWAY_KEY: 'gateway-key-only' }, fetch: async () => { calls++; return new Response('{}'); } });
+test('Magpie gateway mode rejects unsafe summary config without sending, flattening locally instead', async () => {
+  let calls = 0; const hook = createHook({ log: () => {}, env: { MAGPIE_SUMMARY_GATEWAY_KEY: 'gateway-key-only' }, fetch: async () => { calls++; return new Response('{}'); } });
   for (const patch of [{ summaryBaseUrl: 'https://remote.example/v1' }, { summaryBaseUrl: 'http://10.0.0.1:3425/v1' }, { summaryProtocol: 'bogus' }, { summaryModel: 'other/gpt' }, { models: ['other/gpt'] }]) {
     const opts = { ...options, summaryBaseUrl: 'http://127.0.0.1:3425/v1', summaryModel: 'imported-3/gpt-6.1-sol', apiKeyEnv: 'MAGPIE_SUMMARY_GATEWAY_KEY', summaryProtocol: 'responses', magpieGateway: true, gatewayProvider: 'imported-3', directSummaryEndpoint: false, ...patch };
     const request = body(); request.model = opts.models[0];
-    assert.equal(await hook(request, context({ model: opts.models[0], options: opts })), undefined);
+    assertArchive(await hook(request, context({ model: opts.models[0], options: opts })));
   }
   assert.equal(calls, 0);
 });
@@ -179,7 +200,6 @@ test('Responses stateful, multimodal and unknown shapes pass through without sum
     { previous_response_id: 'resp_previous' },
     { conversation: 'conversation-id' },
     { input: [...history.slice(0, -1), { role: 'user', content: [{ type: 'input_image', image_url: 'data:...' }] }] },
-    { input: [...history.slice(0, -1), { role: 'assistant', content: 'opaque', reasoning: 'hidden' }] },
   ]) {
     const request = { model: 'allowed', input: history, ...patch };
     const before = structuredClone(request);
@@ -187,6 +207,11 @@ test('Responses stateful, multimodal and unknown shapes pass through without sum
     assert.deepEqual(request, before);
   }
   assert.equal(calls, 0);
+  // Assistant reasoning metadata is ignored, not a reason to abandon history.
+  const withReasoning = { model: 'allowed', input: [...history.slice(0, -1),
+    { role: 'assistant', content: 'visible', reasoning: 'hidden' }] };
+  assert.ok(await hook(withReasoning, ctx));
+  assert.equal(calls, 1);
 });
 
 test('Magpie model selection accepts user wildcard patterns', async () => {
@@ -208,6 +233,7 @@ test('Magpie model selection accepts user wildcard patterns', async () => {
 test('Magpie hook resolves user-specific provider ids from relay URLs', async () => {
   let calls = 0;
   const hook = createHook({
+    log: () => {},
     env: { TEST_SUMMARY_KEY: 'fake-secret' },
     fetch: async () => { calls++; return good(); },
     detectProviderIds: options => options.relayUrls?.includes('https://sub.omniai.cc')
@@ -317,6 +343,7 @@ test('summary protocol can be Chat, Responses or Anthropic in gateway mode', asy
   for (const protocol of ['chat', 'responses', 'anthropic']) {
     let sent;
     const hook = createHook({
+      log: () => {},
       env: { MAGPIE_SUMMARY_GATEWAY_KEY: 'gateway-key-only' },
       fetch: async (url, init) => { sent = { url, init }; return replies[protocol](); },
     });
@@ -452,4 +479,125 @@ test('flatten mode folds older history verbatim without calling a summary model'
   assert.match(out.messages[2].content, /answer 1/);
   assert.match(out.messages[2].content, /answer 83/);
   assert.doesNotMatch(out.messages[2].content, /latest task/);
+});
+
+test('failure log is one structured line, deduplicated for 60s, and leaks no body or secret', async () => {
+  const logs = [];
+  let now = 1000000;
+  const hook = setup(async () => { throw Error('fake-secret answer 1 question 1'); },
+    { log: line => logs.push(line), now: () => now });
+  assertArchive(await hook(body(), context({ agent: 'pi-desktop' })));
+  assert.equal(logs.length, 1);
+  assert.match(logs[0], /^\[relay-turn-compaction\] fallback reason=summary_failed action=flatten model=allowed agent=pi-desktop assistants=95 units=95$/);
+  assert.doesNotMatch(logs[0], /fake-secret|answer|question/);
+  assertArchive(await hook(body(), context({ agent: 'pi-desktop' })));
+  assert.equal(logs.length, 1);
+  now += 60001;
+  assertArchive(await hook(body(), context({ agent: 'pi-desktop' })));
+  assert.equal(logs.length, 2);
+  const quiet = setup(async () => { throw Error('network'); }, { log: line => logs.push(line) });
+  assertArchive(await quiet(body(), context({ options: { ...options, logFailures: false } })));
+  assert.equal(logs.length, 2);
+});
+
+test('no failure log below threshold, when disabled, or for intentional agent skips', async () => {
+  const logs = [];
+  const hook = setup(async () => { throw Error('network'); }, { log: line => logs.push(line) });
+  assert.equal(await hook(body(84), context({ options: { ...options, summaryBaseUrl: 'http://unsafe.example/v1' } })), undefined);
+  assert.equal(await hook(body(), context({ options: { ...options, enabled: false } })), undefined);
+  assert.equal(await hook(body(), context({ agent: 'dsh' })), undefined);
+  assert.equal(await hook(body(), context({ caller: { agent: 'deepseek-harness' } })), undefined);
+  assert.equal(await hook(body(), context({ agent: 'claude-desktop', options: { ...options, agents: ['codex'] } })), undefined);
+  assert.deepEqual(logs, []);
+});
+
+test('model-unmatched and unknown-protocol skips log only at or over threshold', async () => {
+  const logs = [];
+  const hook = setup(async () => good(), { log: line => logs.push(line) });
+  assert.equal(await hook(body(), context({ model: 'other' })), undefined);
+  assert.equal(logs.length, 1);
+  assert.match(logs[0], /skip reason=model_unmatched model=other agent=agent assistants=95 units=95/);
+  assert.equal(await hook(body(84), context({ model: 'other-below' })), undefined);
+  assert.equal(logs.length, 1);
+  assert.equal(await hook(body(), context({ protocol: 'bogus', path: '/whatever' })), undefined);
+  assert.equal(logs.length, 2);
+  assert.match(logs[1], /skip reason=unknown_protocol/);
+});
+
+test('basic config invalid logs a skip; summary config invalid logs the flatten fallback', async () => {
+  const logs = [];
+  let calls = 0;
+  const hook = setup(async () => { calls++; return good(); }, { log: line => logs.push(line) });
+  assert.equal(await hook(body(), context({ options: { ...options, models: [] } })), undefined);
+  assert.match(logs[0], /skip reason=model_selection_empty/);
+  assert.equal(await hook(body(), context({ options: { ...options, maxAssistantMessages: 200 } })), undefined);
+  assert.match(logs[1], /skip reason=thresholds_invalid/);
+  assertArchive(await hook(body(), context({ options: { ...options, summaryBaseUrl: 'https://127.0.0.1/v1' } })));
+  assert.match(logs[2], /fallback reason=summary_url_unsafe action=flatten/);
+  assert.equal(calls, 0);
+});
+
+test('Pi reasoning fields and tool name compress; reasoning never enters the summary source', async () => {
+  let sent;
+  const hook = setup(async (url, init) => { sent = JSON.parse(init.body); return good(); });
+  const b = body();
+  for (const m of b.messages) if (m.role === 'assistant') m.reasoning_content = 'secret-thinking';
+  b.messages.splice(20, 0,
+    { role: 'assistant', content: '', thinking: 'secret-thinking', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'read_file', arguments: '{"path":"f"}' } }] },
+    { role: 'tool', tool_call_id: 'c1', name: 'read_file', content: 'file result' });
+  const out = await hook(b, context({ agent: 'pi-desktop' }));
+  assert.ok(out);
+  assert.match(out.messages[2].content, /Decisions and current task/);
+  assert.doesNotMatch(sent.messages[1].content, /secret-thinking/);
+  assert.match(sent.messages[1].content, /tool call read_file/);
+});
+
+test('unknown text shape with tool history generic-flattens without splitting pairs', async () => {
+  const logs = [];
+  let calls = 0;
+  const hook = setup(async () => { calls++; return good(); }, { log: line => logs.push(line) });
+  const messages = [{ role: 'system', content: 'sys' }, { role: 'user', content: 'task', metadata: { client: 'pi' } }];
+  for (let i = 1; i <= 50; i++) {
+    messages.push({ role: 'assistant', content: '', tool_calls: [{ id: `c${i}`, type: 'function', function: { name: 'read_file', arguments: `{"path":"f${i}"}` } }] });
+    messages.push({ role: 'tool', tool_call_id: `c${i}`, name: 'read_file', content: `result ${i}` });
+  }
+  messages.push({ role: 'user', content: 'continue' });
+  const out = await hook({ model: 'allowed', messages }, context({ agent: 'pi-desktop' }));
+  assert.ok(out); assert.equal(calls, 0);
+  assert.equal(out.messages[0].role, 'system');
+  assert.match(out.messages[1].content, /Archived earlier conversation/);
+  const tail = out.messages.slice(2);
+  assert.notEqual(tail[0].role, 'tool');
+  const callIds = new Set(tail.flatMap(m => (m.tool_calls ?? []).map(c => c.id)));
+  for (const m of tail) if (m.role === 'tool') assert.ok(callIds.has(m.tool_call_id));
+  assert.ok(tail.filter(m => m.role === 'assistant').length <= 12);
+  assert.match(logs[0], /fallback reason=unknown_shape action=generic_flatten/);
+});
+
+test('multimodal history still fails open and logs the skip', async () => {
+  const logs = [];
+  let calls = 0;
+  const hook = setup(async () => { calls++; return good(); }, { log: line => logs.push(line) });
+  const b = body();
+  b.messages.splice(20, 0, { role: 'user', content: [{ type: 'image_url', image_url: { url: 'data:...' } }] });
+  const before = structuredClone(b);
+  assert.equal(await hook(b, context()), undefined);
+  assert.deepEqual(b, before);
+  assert.equal(calls, 0);
+  assert.match(logs[0], /skip reason=multimodal/);
+});
+
+test('summary capacity full falls back to flatten instead of passing over-limit history', async () => {
+  const logs = [];
+  let calls = 0, release;
+  const gate = new Promise(r => { release = r; });
+  const hook = setup(async () => { calls++; await gate; return good(); },
+    { log: line => logs.push(line) });
+  const pending = Array.from({ length: 8 }, (_, i) => hook(body(), context({ session: `busy-${i}` })));
+  await new Promise(r => setImmediate(r));
+  assertArchive(await hook(body(), context({ session: 'busy-9' })));
+  assert.equal(calls, 8);
+  assert.match(logs[0], /fallback reason=summary_busy action=flatten/);
+  release();
+  for (const out of await Promise.all(pending)) assert.ok(out);
 });

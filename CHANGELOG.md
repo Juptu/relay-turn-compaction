@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.3 — 失败日志与超限兜底（未发布）
+## 0.3.3 — 失败日志与超限兜底（已发布）
 
 - 喜鹊 Hook 不再静默跳过：已启用且历史达到阈值却没压成时，输出一行结构化日志 `[relay-turn-compaction] skip|fallback reason=<code> model=<model> agent=<agent> assistants=<n> units=<n>`，同 reason+model+agent 60 秒内只记一次；绝不记录正文、摘要、密钥或错误响应体。`options.logFailures: false` 可关闭。低于阈值、未启用、DSH 等按 `excludeAgents`/`agents` 意图跳过的请求不记日志。
 - 超限兜底：摘要源超限、摘要请求失败/超时/返回无效、摘要并发已满，或摘要配置无效（端点不安全、缺密钥等）但基础配置可用时，不再原样放行超限请求，改走本地无损 flatten（旧历史原文归档、保留尾部）；摘要配置无效时绝不向外发送历史。调用方已取消时仍直接返回、不兜底。

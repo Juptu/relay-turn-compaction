@@ -1,6 +1,6 @@
 # 中转站轮数压缩（适配星驰、King）· DSH 原生入口
 
-`@juppt/dsh-turn-compaction` **v0.1.6 · MIT · 公开实验版**。本目录是独立 DSH bundle；仓库根目录是另一个宿主 Magpie 的请求 Hook 包，不能代替本包安装。
+`@juppt/dsh-turn-compaction` **v0.1.10 · MIT · 公开实验版**。本目录是独立 DSH bundle；仓库根目录是另一个宿主 Magpie 的请求 Hook 包，不能代替本包安装。
 
 ## 安装本子包，不是根包
 
